@@ -14,6 +14,16 @@ struct CollectionTest final : Collection
 		name       = "testName";
 		m_database = "file:my_shared_mem_db?mode=memory&cache=shared";
 	}
+
+	void SetFolder(QString folder) noexcept
+	{
+		m_folder = std::move(folder);
+	}
+
+	void SetAdditionalFolder(QString folder) noexcept
+	{
+		m_additionalFolder = std::move(folder);
+	}
 };
 
 class MockCollectionProvider : public ICollectionProvider

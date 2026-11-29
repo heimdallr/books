@@ -832,9 +832,9 @@ jobs:
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
                 --exclude ".*/unit-tests/.*" \
+                --exclude-unreachable-branches \
                 --gcov-ignore-parse-errors \
-                --xml-pretty --output coverage.xml \
-                --exclude-unreachable-branches
+                --xml-pretty --output coverage.xml
 
       - name: Upload to Codecov
         uses: codecov/codecov-action@v4

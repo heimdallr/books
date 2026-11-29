@@ -6,8 +6,14 @@
 
 namespace HomeCompa::Flibrary::Test {
 
-class MockNavigationInfoProvider
-    : public INavigationInfoProvider
+class MockBookInfoProviderObserver : public IBookInfoProvider::IObserver
+{
+public: // IBookInfoProvider::IObserver
+	MOCK_METHOD(void, OnNavigationModeChanged, (), (override));
+	MOCK_METHOD(void, OnBooksSelected, (NavigationMode navigationMode, IDataItem::Ptr root), (override));
+};
+
+class MockNavigationInfoProvider : public INavigationInfoProvider
 {
 public: // IDataProviderDetails::IDataProvider
 	MOCK_METHOD(void, RequestBooks, (bool force), (const, override));
@@ -21,8 +27,7 @@ public: // INavigationInfoProvider
 	MOCK_METHOD(void, RequestNavigation, (bool force), (const, override));
 };
 
-class MockBookInfoProvider
-    : public IBookInfoProvider
+class MockBookInfoProvider : public IBookInfoProvider
 {
 public: // IDataProviderDetails::IDataProvider
 	MOCK_METHOD(void, RequestBooks, (bool force), (const, override));
@@ -39,9 +44,27 @@ public: // IBookInfoProvider
 };
 
 class MockAbstractDataProvider
-    : public MockNavigationInfoProvider
-    , public MockBookInfoProvider
+    : public INavigationInfoProvider
+    , public IBookInfoProvider
 {
+public: // IDataProviderDetails::IDataProvider
+	MOCK_METHOD(void, RequestBooks, (bool force), (const, override));
+	MOCK_METHOD(NavigationMode, GetNavigationMode, (), (const, override));
+	MOCK_METHOD(const QString&, GetNavigationID, (), (const, noexcept, override));
+
+public: // INavigationInfoProvider
+	MOCK_METHOD(void, SetNavigationId, (QString id, bool force), (override));
+	MOCK_METHOD(void, SetNavigationMode, (NavigationMode navigationMode), (override));
+	MOCK_METHOD(void, SetNavigationRequestCallback, (Callback callback), (override));
+	MOCK_METHOD(void, RequestNavigation, (bool force), (const, override));
+
+public: // IBookInfoProvider
+	MOCK_METHOD(void, SetBookRequestCallback, (Callback callback), (override));
+	MOCK_METHOD(void, SetBooksViewMode, (ViewMode viewMode), (override));
+	MOCK_METHOD(BookInfo, GetBookInfo, (long long id), (const, override));
+	MOCK_METHOD(void, RequestRoot, (), (override));
+	MOCK_METHOD(void, RegisterObserver, (IObserver * observer), (override));
+	MOCK_METHOD(void, UnregisterObserver, (IObserver * observer), (override));
 };
 
 class MockDataProvider : public MockAbstractDataProvider
@@ -52,6 +75,7 @@ class MockFilterDataProvider : public MockNavigationInfoProvider
 {
 };
 
+static_assert(!std::is_abstract_v<MockBookInfoProviderObserver>, "MockBookInfoProviderObserver is abstract!");
 static_assert(!std::is_abstract_v<MockNavigationInfoProvider>, "MockNavigationInfoProvider is abstract!");
 static_assert(!std::is_abstract_v<MockBookInfoProvider>, "MockBookInfoProvider is abstract!");
 static_assert(!std::is_abstract_v<MockDataProvider>, "MockDataProvider is abstract!");

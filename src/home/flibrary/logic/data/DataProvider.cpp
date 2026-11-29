@@ -40,7 +40,7 @@ template <typename F>
 void EnumerateBooks(IDataItem& parent, const F& functor)
 {
 	for (size_t i = 0, sz = parent.GetChildCount(); i < sz; ++i)
-		if (const auto child = parent.GetChild(i); child->GetType() == ItemType::Books)
+		if (const auto child = parent.GetChild(i); child->To<BookItem>())
 			functor(*child);
 		else
 			EnumerateBooks(*child, functor);
@@ -159,7 +159,7 @@ private:
 	void RequestBooksImpl()
 	{
 		if (m_booksViewMode == ViewMode::Unknown)
-			return;
+			return SendBooksCallback(m_navigationId, {}, {});
 
 		const auto booksGeneratorReady = m_booksGenerator && m_booksGenerator->GetNavigationMode() == m_navigationMode && m_booksGenerator->GetNavigationId() == m_navigationId;
 
@@ -254,7 +254,7 @@ private:
 	void SendBooksCallback(const QString& id, IDataItem::Ptr root, const BookItem::Mapping& columnMapping) const
 	{
 		if (id != m_navigationId)
-			return;
+			return m_booksRequestCallback({});
 
 		BookItem::mapping = &columnMapping;
 		m_booksRequestCallback(std::move(root));

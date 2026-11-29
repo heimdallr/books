@@ -130,6 +130,8 @@ TEST(LogicFactoryTestStatic, FillScriptTemplate)
 
 } // namespace FillScriptTemplateTest
 
+namespace LogicFactoryTest {
+
 using namespace HomeCompa::DB::Test;
 using namespace HomeCompa::Util::Test;
 using namespace HomeCompa::Flibrary::Test;
@@ -205,6 +207,13 @@ struct LogicFactoryTest : testing::Test
 		return std::make_unique<testing::StrictMock<MockQuery>>();
 	}
 };
+
+#undef LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
+
+TEST_F(LogicFactoryTest, Create)
+{
+	ASSERT_TRUE(!!logicFactory);
+}
 
 TEST_F(LogicFactoryTest, GetTreeViewControllerFail)
 {
@@ -655,5 +664,7 @@ TEST_F(LogicFactoryTest, FindBook3)
 		});
 	EXPECT_NO_THROW(logicFactory->FindBook(NavigationMode::Groups, "Favorites", 42));
 }
+
+} // namespace LogicFactoryTest
 
 } // namespace

@@ -41,4 +41,5 @@ AddGTest(logic
 		logic
 		util
 		unit-test-util
+		zip
 )
