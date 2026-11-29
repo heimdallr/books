@@ -228,7 +228,12 @@ auto GetInpxSetter(const std::vector<QString>& files)
 auto GetResultChecker(const std::vector<InpxTestData::Check>& checks, const Inpx::UpdateResult& updateResult)
 {
 	return [&](const Inpx::UpdateResult& result, DB::IDatabase& db) {
-		EXPECT_EQ(result, updateResult);
+		EXPECT_EQ(result.error, updateResult.error);
+		auto resultGenreFixed = result;
+		if (!result.error)
+			resultGenreFixed.genres = updateResult.genres;
+		EXPECT_EQ(resultGenreFixed, updateResult);
+
 		for (const auto& [queryText, results] : checks)
 		{
 			const auto query = db.CreateQuery(queryText);

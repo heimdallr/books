@@ -1130,9 +1130,13 @@ public:
 			{ "Create collection", [&, process](auto&) {
 				 const auto ok = TRY("create collection", process);
 
-				 const auto genres = ok && static_cast<size_t>(std::ranges::count_if(m_data.genres, [](const Genre& genre) {
-											   return genre.newGenre;
-										   })) - 1;
+				 const auto genres = ok ? static_cast<size_t>(std::ranges::count_if(
+											  m_data.genres,
+											  [](const Genre& genre) {
+												  return genre.newGenre;
+											  }
+										  )) - 1
+				                        : 0;
 				 return [this, genres, hasError = !ok](size_t) {
 					 if (m_badFolders.size() > 5)
 						 m_badFolders = QStringList(m_badFolders.begin(), std::next(m_badFolders.begin(), 5));
