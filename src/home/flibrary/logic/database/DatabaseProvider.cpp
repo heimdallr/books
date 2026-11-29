@@ -109,17 +109,13 @@ void Pragma(DB::IDatabase& db)
 }
 
 template <typename T>
-std::unique_ptr<T> CreateImpl(const ICollectionProvider& collectionProvider, const DB::IFactory& databaseFactory)
+std::unique_ptr<T> CreateImpl(const QString& databasePath, const DB::IFactory& databaseFactory)
 {
-	if (!collectionProvider.ActiveCollectionExists())
-		return {};
-
-	const auto databaseName = collectionProvider.GetActiveCollection().GetDatabase();
-	if (databaseName.isEmpty())
+	if (databasePath.isEmpty())
 		return {};
 	try
 	{
-		auto db = databaseFactory.CreateT<T>(DB::IFactory::Impl::Sqlite, std::format("path={}", databaseName));
+		auto db = databaseFactory.CreateT<T>(DB::IFactory::Impl::Sqlite, std::format("path={}", databasePath));
 		Pragma(*db);
 		return db;
 	}
@@ -144,10 +140,10 @@ class DatabaseProvider::Impl final
 	NON_COPY_MOVABLE(Impl)
 
 public:
-	Impl(const ILogicFactory& logicFactory, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const DB::IFactory> databaseFactory)
-		: m_collectionProvider { std::move(collectionProvider) }
+	Impl(const ILogicFactory& logicFactory, const ICollectionProvider& collectionProvider, std::shared_ptr<const DB::IFactory> databaseFactory)
+		: m_databasePath { collectionProvider.ActiveCollectionExists() ? collectionProvider.GetActiveCollection().GetDatabase() : QString {} }
 		, m_databaseFactory { std::move(databaseFactory) }
-		, m_mainThreadDb { CreateImpl<DB::IDatabase>(*m_collectionProvider, *m_databaseFactory) }
+		, m_mainThreadDb { CreateImpl<DB::IDatabase>(m_databasePath, *m_databaseFactory) }
 		, m_executor { CreateExecutor(logicFactory) }
 	{
 		if (!m_mainThreadDb)
@@ -161,7 +157,7 @@ public:
 	{
 		m_executor.reset();
 		m_mainThreadDb.reset();
-		if (const auto db = CreateImpl<DB::IDatabaseWritable>(*m_collectionProvider, *m_databaseFactory))
+		if (const auto db = CreateImpl<DB::IDatabaseWritable>(m_databasePath, *m_databaseFactory))
 			db->CreateQuery("PRAGMA wal_checkpoint(TRUNCATE);")->Execute();
 	}
 
@@ -172,7 +168,7 @@ public:
 
 	std::unique_ptr<DB::IDatabaseWritable> GetDatabaseWritable()
 	{
-		auto db = CreateImpl<DB::IDatabaseWritable>(*m_collectionProvider, *m_databaseFactory);
+		auto db = CreateImpl<DB::IDatabaseWritable>(m_databasePath, *m_databaseFactory);
 		if (db)
 			db->RegisterObserver(this);
 		return db;
@@ -248,13 +244,13 @@ private:
 				return std::make_pair(0, it->second.lock());
 		}
 
-		std::shared_ptr db = CreateImpl<DB::IDatabase>(*m_collectionProvider, *m_databaseFactory);
+		std::shared_ptr db = CreateImpl<DB::IDatabase>(m_databasePath, *m_databaseFactory);
 		assert(db);
 		return std::make_pair(threadId, std::move(db));
 	}
 
 private:
-	std::shared_ptr<const ICollectionProvider>               m_collectionProvider;
+	const QString                                            m_databasePath;
 	std::shared_ptr<const DB::IFactory>                      m_databaseFactory;
 	std::mutex                                               m_dbListGuard;
 	std::unordered_map<size_t, std::weak_ptr<DB::IDatabase>> m_dbList;
@@ -262,8 +258,8 @@ private:
 	std::shared_ptr<Util::IExecutor>                         m_executor;
 };
 
-DatabaseProvider::DatabaseProvider(const std::shared_ptr<ILogicFactory>& logicFactory, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const DB::IFactory> databaseFactory)
-	: m_impl(std::make_unique<Impl>(*logicFactory, std::move(collectionProvider), std::move(databaseFactory)))
+DatabaseProvider::DatabaseProvider(const std::shared_ptr<ILogicFactory>& logicFactory, const std::shared_ptr<const ICollectionProvider>& collectionProvider, std::shared_ptr<const DB::IFactory> databaseFactory)
+	: m_impl(std::make_unique<Impl>(*logicFactory, *collectionProvider, std::move(databaseFactory)))
 {
 	PLOGV << "DatabaseUser created";
 }

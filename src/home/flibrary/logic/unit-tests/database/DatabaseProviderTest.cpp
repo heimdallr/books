@@ -115,7 +115,7 @@ TEST_F(DatabaseProviderTest, Stub)
 TEST_F(DatabaseProviderTest, CreateWithoutActiveCollection)
 {
 	EXPECT_CALL(*logicFactory, GetExecutor).WillOnce(testing::Return(CreateExecutor()));
-	EXPECT_CALL(*collectionProvider, ActiveCollectionExists).Times(2).WillRepeatedly(testing::Return(false));
+	EXPECT_CALL(*collectionProvider, ActiveCollectionExists).Times(1).WillRepeatedly(testing::Return(false));
 	const auto databaseProvider = di.Resolve<IDatabaseProvider>();
 	EXPECT_TRUE(!!databaseProvider);
 	EXPECT_FALSE(databaseProvider->IsDatabaseValid());
@@ -124,8 +124,8 @@ TEST_F(DatabaseProviderTest, CreateWithoutActiveCollection)
 TEST_F(DatabaseProviderTest, CreateValid)
 {
 	EXPECT_CALL(*logicFactory, GetExecutor).WillOnce(testing::Return(CreateExecutor()));
-	EXPECT_CALL(*collectionProvider, ActiveCollectionExists).Times(2).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(testing::Const(*collectionProvider), GetActiveCollection()).Times(2).WillRepeatedly(testing::ReturnRef(collection));
+	EXPECT_CALL(*collectionProvider, ActiveCollectionExists).Times(1).WillRepeatedly(testing::Return(true));
+	EXPECT_CALL(testing::Const(*collectionProvider), GetActiveCollection()).Times(1).WillRepeatedly(testing::ReturnRef(collection));
 	const auto databaseProvider = di.Resolve<IDatabaseProvider>();
 	EXPECT_TRUE(!!databaseProvider);
 	EXPECT_TRUE(databaseProvider->IsDatabaseValid());
