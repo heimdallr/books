@@ -16,7 +16,7 @@ class CollectionProvider final : public ICollectionProvider
 	NON_COPY_MOVABLE(CollectionProvider)
 
 public:
-	explicit CollectionProvider(std::shared_ptr<ISettings> settings);
+	explicit CollectionProvider(const std::shared_ptr<ISettings>& settings);
 	~CollectionProvider() override;
 
 private: // ICollectionProvider

@@ -52,8 +52,9 @@ TR_DEF
 class CollectionProvider::Impl final : public Observable<ICollectionsObserver>
 {
 public:
-	explicit Impl(std::shared_ptr<ISettings> settings)
-		: m_settings { std::move(settings) }
+	explicit Impl(ISettings& settings)
+		: m_collections { CollectionImpl::Deserialize(settings) }
+		, m_activeCollection { FindCollectionById(CollectionImpl::GetActive(settings)) }
 	{
 	}
 
@@ -64,17 +65,13 @@ public:
 
 	Collection& GetActiveCollection() noexcept
 	{
-		const auto id         = GetActiveCollectionId();
-		auto       collection = FindCollectionById(id);
-		assert(collection);
-		return *collection;
+		assert(m_activeCollection);
+		return *m_activeCollection;
 	}
 
 	bool ActiveCollectionExists() noexcept
 	{
-		const auto  id         = GetActiveCollectionId();
-		const auto* collection = FindCollectionById(id);
-		return !!collection;
+		return !!m_activeCollection;
 	}
 
 	Collection* FindCollectionById(const QString& id) noexcept
@@ -91,16 +88,16 @@ public:
 
 	QString GetActiveCollectionId() const noexcept
 	{
-		return CollectionImpl::GetActive(*m_settings);
+		return m_activeCollection ? m_activeCollection->id : QString {};
 	}
 
 private:
-	PropagateConstPtr<ISettings, std::shared_ptr> m_settings;
-	Collections                                   m_collections { CollectionImpl::Deserialize(*m_settings) };
+	Collections m_collections;
+	Collection* m_activeCollection;
 };
 
-CollectionProvider::CollectionProvider(std::shared_ptr<ISettings> settings)
-	: m_impl { std::make_unique<Impl>(std::move(settings)) }
+CollectionProvider::CollectionProvider(const std::shared_ptr<ISettings>& settings)
+	: m_impl { std::make_unique<Impl>(*settings) }
 {
 	PLOGV << "CollectionProvider created";
 }

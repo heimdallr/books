@@ -3,6 +3,7 @@
 #include <gmock/gmock.h>
 
 #include "interface/logic/ILogicFactory.h"
+#include "util/IExecutor.h"
 
 namespace HomeCompa::Flibrary::Test {
 

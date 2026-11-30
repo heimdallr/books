@@ -75,7 +75,8 @@ Collections CollectionImpl::Deserialize(ISettings& settingsSrc)
 	});
 
 	std::erase_if(collections, [&](const auto& item) {
-		if (QFile::exists(item->GetDatabase()))
+		const auto database = item->GetDatabase();
+		if (database.startsWith("file:") || QFile::exists(database))
 			return false;
 
 		settingsGroup->Remove(item->id);
