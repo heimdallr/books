@@ -39,7 +39,7 @@ CollectionImpl::CollectionImpl(QString name_, QString database, QString folder, 
 	m_folder.replace("\\", "/");
 	m_inpx.replace("\\", "/");
 
-	while (m_folder.endsWith("\\"))
+	while (m_folder.endsWith("/"))
 		m_folder.resize(m_folder.size() - 1);
 }
 
@@ -79,7 +79,8 @@ Collections CollectionImpl::Deserialize(ISettings& settingsSrc)
 		if (database.startsWith("file:") || QFile::exists(database))
 			return false;
 
-		settingsGroup->Remove(item->id);
+		if (!item->id.isEmpty())
+			settingsGroup->Remove(item->id);
 		return true;
 	});
 
