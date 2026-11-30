@@ -833,6 +833,7 @@ jobs:
                 --filter "src/ext/foundation/" \
                 --exclude ".*/unit-tests/.*" \
                 --exclude-unreachable-branches \
+                --exclude-throw-branches \
                 --gcov-ignore-parse-errors \
                 --xml-pretty --output coverage.xml
 
