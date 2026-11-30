@@ -139,20 +139,20 @@ TEST(CollectionImplTest, Deserialize)
 		EXPECT_CALL(*group, Get(QString { "current" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
 		EXPECT_CALL(*group, Set(QString { "current" }, QVariant { "id6" }, true));
 
-		EXPECT_CALL(*group, CreateGroupSettings(QString { "id2" })).WillOnce([](const auto& key) {
+        EXPECT_CALL(*group, CreateGroupSettings(QString { "id2" })).WillOnce([](const auto&) {
 			auto subGroup = std::make_unique<testing::StrictMock<MockSettings>>();
 			EXPECT_CALL(*subGroup, Get(QString { "name" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
 			return subGroup;
 		});
 
-		EXPECT_CALL(*group, CreateGroupSettings(QString { "id3" })).WillOnce([](const auto& key) {
+        EXPECT_CALL(*group, CreateGroupSettings(QString { "id3" })).WillOnce([](const auto&) {
 			auto subGroup = std::make_unique<testing::StrictMock<MockSettings>>();
 			EXPECT_CALL(*subGroup, Get(QString { "name" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "name3" }));
 			EXPECT_CALL(*subGroup, Get(QString { "database" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
 			return subGroup;
 		});
 
-		EXPECT_CALL(*group, CreateGroupSettings(QString { "id4" })).WillOnce([](const auto& key) {
+        EXPECT_CALL(*group, CreateGroupSettings(QString { "id4" })).WillOnce([](const auto&) {
 			auto subGroup = std::make_unique<testing::StrictMock<MockSettings>>();
 			EXPECT_CALL(*subGroup, Get(QString { "name" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "name4" }));
 			EXPECT_CALL(*subGroup, Get(QString { "database" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "d:/database/file.db" }));
@@ -160,7 +160,7 @@ TEST(CollectionImplTest, Deserialize)
 			return subGroup;
 		});
 
-		EXPECT_CALL(*group, CreateGroupSettings(QString { "id5" })).WillOnce([](const auto& key) {
+        EXPECT_CALL(*group, CreateGroupSettings(QString { "id5" })).WillOnce([](const auto&) {
 			auto subGroup = std::make_unique<testing::StrictMock<MockSettings>>();
 			EXPECT_CALL(*subGroup, Get(QString { "name" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "name5" }));
 			EXPECT_CALL(*subGroup, Get(QString { "database" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "d:/database/file.db" }));
@@ -173,7 +173,7 @@ TEST(CollectionImplTest, Deserialize)
 			return subGroup;
 		});
 
-		EXPECT_CALL(*group, CreateGroupSettings(QString { "id6" })).WillOnce([](const auto& key) {
+        EXPECT_CALL(*group, CreateGroupSettings(QString { "id6" })).WillOnce([](const auto&) {
 			auto subGroup = std::make_unique<testing::StrictMock<MockSettings>>();
 			EXPECT_CALL(*subGroup, Get(QString { "name" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "name6" }));
 			EXPECT_CALL(*subGroup, Get(QString { "database" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString { "file:my_shared_mem_db?mode=memory&cache=shared" }));
