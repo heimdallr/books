@@ -26,7 +26,7 @@ class FLibrary(ConanFile):
         self.requires("gtest/1.18.0")
         self.requires("plog/1.1.10")
         self.requires("xerces-c/3.3.0")
-        self.requires("libjxl/0.12.0")
+        self.requires("libjxl/0.13.0")
         self.requires("cimg/3.3.2")
         self.requires("sqlite3/3.53.4")
         self.requires("djvulibre/3.5.28")
