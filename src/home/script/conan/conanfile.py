@@ -20,7 +20,9 @@ class FLibrary(ConanFile):
     icu_version = "78.2"
     if platform.system() == "Linux":
         icu_version = "74.2"
-    
+
+    sqlite3_version = "3.54.1"
+
     def requirements(self):
         self.requires("boost/1.89.0")
         self.requires("gtest/1.18.0")
@@ -28,7 +30,7 @@ class FLibrary(ConanFile):
         self.requires("xerces-c/3.3.0")
         self.requires("libjxl/0.13.0")
         self.requires("cimg/3.3.2")
-        self.requires("sqlite3/3.53.4")
+        self.requires(f"sqlite3/{self.sqlite3_version}")
         self.requires("djvulibre/3.5.28")
         self.requires("poppler/25.11.0")
         self.requires("zlib/1.3.2")
@@ -54,5 +56,5 @@ class FLibrary(ConanFile):
 
     def init(self):
         local_recipe_path = os.path.join(self.recipe_folder, "..", "..", "..", "ext", "scripts", "conan", "recipe")
-        u.run_local_recipe(self, local_recipe_path, "sqlite3", "3.53.4")
+        u.run_local_recipe(self, local_recipe_path, "sqlite3", self.sqlite3_version)
         u.run_local_recipe(self, local_recipe_path, "icu", self.icu_version)
