@@ -1083,6 +1083,10 @@ Restart now?</source>
 <context>
     <name>FastFilterWidget</name>
     <message>
+        <source>Deselect all</source>
+        <translation></translation>
+    </message>
+    <message>
         <source>Invert selection</source>
         <translation></translation>
     </message>
@@ -1102,11 +1106,11 @@ Restart now?</source>
 <context>
     <name>FilterModel</name>
     <message>
-        <source>Books filtered</source>
+        <source>Hide books</source>
         <translation></translation>
     </message>
     <message>
-        <source>Hidden</source>
+        <source>Hide navigation</source>
         <translation></translation>
     </message>
     <message>
@@ -1382,6 +1386,10 @@ Restart now?</source>
     <message>
         <source>child_prose_romantic</source>
         <translation>Romantic</translation>
+    </message>
+    <message>
+        <source>child_psychology</source>
+        <translation>Psychology for Teens</translation>
     </message>
     <message>
         <source>child_sf</source>
@@ -1830,6 +1838,10 @@ Restart now?</source>
     <message>
         <source>literature_20</source>
         <translation>20th century</translation>
+    </message>
+    <message>
+        <source>llm_art</source>
+        <translation>Neural Network Creativity</translation>
     </message>
     <message>
         <source>love</source>
@@ -2722,17 +2734,6 @@ Try again?</source>
     </message>
     <message>
         <source>New group</source>
-        <translation></translation>
-    </message>
-</context>
-<context>
-    <name>HomeCompa::Flibrary::FastFilterWidget</name>
-    <message>
-        <source>Deselect all</source>
-        <translation></translation>
-    </message>
-    <message>
-        <source>Select all</source>
         <translation></translation>
     </message>
 </context>
@@ -5276,6 +5277,10 @@ Try again?</source>
 <context>
     <name>Navigation</name>
     <message>
+        <source>Add to favorites</source>
+        <translation></translation>
+    </message>
+    <message>
         <source>All</source>
         <translation></translation>
     </message>
@@ -5313,6 +5318,10 @@ Try again?</source>
     </message>
     <message>
         <source>Create new search...</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>Favorites</source>
         <translation></translation>
     </message>
     <message>
@@ -5361,6 +5370,10 @@ Try again?</source>
     </message>
     <message>
         <source>Remove</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
         <translation></translation>
     </message>
     <message>

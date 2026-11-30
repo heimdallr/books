@@ -11,6 +11,7 @@
 #include <QJsonObject>
 
 #include "fnd/FindPair.h"
+#include "fnd/ISettings.h"
 #include "fnd/IsOneOf.h"
 
 #include "database/interface/IDatabase.h"
@@ -21,11 +22,10 @@
 #include "interface/constants/Enums.h"
 #include "interface/localization.h"
 #include "interface/logic/ICollectionProvider.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IFilterProvider.h"
 
 #include "database/DatabaseUtil.h"
-#include "settings/ISettings.h"
 #include "util/SortString.h"
 #include "util/StrUtil.h"
 
@@ -170,13 +170,14 @@ public:
 	ViewMode               viewMode { ViewMode::Unknown };
 
 	Impl(
-		const ISettings&        settings,
-		const Collection&       activeCollection,
-		DB::IDatabase&          db,
-		const NavigationMode    navigationMode,
-		QString                 navigationId,
-		const QueryDescription& description,
-		const IFilterProvider&  filterProvider
+		const ISettings&         settings,
+		const Collection&        activeCollection,
+		DB::IDatabase&           db,
+		const IDatabaseProvider& dbProvider,
+		const NavigationMode     navigationMode,
+		QString                  navigationId,
+		const QueryDescription&  description,
+		const IFilterProvider&   filterProvider
 	)
 		: navigationMode { navigationMode }
 		, navigationId { std::move(navigationId) }
@@ -188,7 +189,7 @@ public:
 		, m_keywordsFlagAccumulator { GetFlagsAccumulator(filterProvider.GetFlagsAccumulationMode(NavigationMode::Keywords)) }
 	{
 		if (!this->navigationId.isEmpty())
-			std::invoke(description.bookSelector, static_cast<IBookSelector&>(*this), std::cref(activeCollection), std::ref(db), std::cref(description));
+			std::invoke(description.bookSelector, static_cast<IBookSelector&>(*this), std::cref(activeCollection), std::ref(db), std::cref(dbProvider), std::cref(description));
 	}
 
 	[[nodiscard]] IDataItem::Ptr GetRoot() const
@@ -334,7 +335,7 @@ public:
 	}
 
 private: // IBookSelector
-	void SelectBooks(const Collection&, DB::IDatabase& db, const QueryDescription& description) override
+	void SelectBooks(const Collection&, DB::IDatabase& db, const IDatabaseProvider&, const QueryDescription& description) override
 	{
 		const auto additionalDefault = [](const DB::IQuery&, const auto&) {
 		};
@@ -351,17 +352,18 @@ private: // IBookSelector
 		CreateSelectedBookItems(db, description.queryClause, FindSecond(additions, navigationMode, additionalDefault));
 	}
 
-	void SelectReviews(const Collection& activeCollection, DB::IDatabase& db, const QueryDescription& description) override
+	void SelectReviews(const Collection& activeCollection, DB::IDatabase& db, const IDatabaseProvider& dbProvider, const QueryDescription& description) override
 	{
 		const auto folder = activeCollection.GetAdditionalFolder() + "/" + Inpx::REVIEWS_FOLDER + "/" + navigationId + ".7z";
 		if (!QFile::exists(folder))
 			return;
 
-		const auto  tmpTable     = db.CreateTemporaryTable({ "Folder VARCHAR (200)", "FileName VARCHAR(170)", "Ext VARCHAR(10)", "ReviewID INTEGER" });
+		const auto  dbWritable   = dbProvider.GetDatabaseWritable();
+		const auto  tmpTable     = dbWritable->CreateTemporaryTable({ "Folder VARCHAR (200)", "FileName VARCHAR(170)", "Ext VARCHAR(10)", "ReviewID INTEGER" });
 		const auto& tmpTableName = tmpTable->GetName();
 
 		{
-			const auto tr            = db.CreateTransaction();
+			const auto tr            = dbWritable->CreateTransaction();
 			const auto insertCommand = tr->CreateCommand(std::format("insert into {}(Folder, FileName, Ext, ReviewID) values(?, ?, ?, ?)", tmpTableName));
 			Zip        zip(folder);
 			for (long long reviewId = 0; const auto& file : zip.GetFileNameList())
@@ -827,15 +829,16 @@ private:
 };
 
 BooksTreeGenerator::BooksTreeGenerator(
-	const ISettings&        settings,
-	const Collection&       activeCollection,
-	DB::IDatabase&          db,
-	const NavigationMode    navigationMode,
-	QString                 navigationId,
-	const QueryDescription& description,
-	const IFilterProvider&  filterProvider
+	const ISettings&         settings,
+	const Collection&        activeCollection,
+	DB::IDatabase&           db,
+	const IDatabaseProvider& dbProvider,
+	const NavigationMode     navigationMode,
+	QString                  navigationId,
+	const QueryDescription&  description,
+	const IFilterProvider&   filterProvider
 )
-	: m_impl(settings, activeCollection, db, navigationMode, std::move(navigationId), description, filterProvider)
+	: m_impl(settings, activeCollection, db, dbProvider, navigationMode, std::move(navigationId), description, filterProvider)
 {
 	PLOGV << "BooksTreeGenerator created";
 }

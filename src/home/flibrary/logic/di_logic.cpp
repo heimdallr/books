@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 
+#include "fnd/Settings.h"
+
 #include "interface/constants/SettingsConstant.h"
 
 #include "Annotation/AnnotationController.h"
@@ -17,10 +19,9 @@
 #include "data/DataProvider.h"
 #include "data/ModelProvider.h"
 #include "data/NavigationQueryExecutor.h"
-#include "database/DatabaseChecker.h"
-#include "database/DatabaseController.h"
 #include "database/DatabaseMigrator.h"
-#include "database/DatabaseUser.h"
+#include "database/DatabaseProvider.h"
+#include "database/factory/Factory.h"
 #include "extract/BookExtractor.h"
 #include "joke/factory/JokeRequesterFactory.h"
 #include "log/LogController.h"
@@ -32,7 +33,6 @@
 #include "model/TreeModel.h"
 #include "script/CommandExecutor.h"
 #include "script/ScriptController.h"
-#include "settings/Settings.h"
 #include "shared/BookInteractor.h"
 #include "shared/CommandLine.h"
 #include "shared/FilterController.h"
@@ -58,11 +58,12 @@ namespace HomeCompa::Flibrary {
 
 void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container)
 {
+	builder.registerType<DB::DatabaseFactory>().as<DB::IFactory>();
+
 	builder.registerType<CollectionAutoUpdater>().as<ICollectionAutoUpdater>();
 	builder.registerType<CollectionCleanerLogic>().as<ICollectionCleaner>();
 	builder.registerType<CollectionUpdateChecker>().as<ICollectionUpdateChecker>();
 	builder.registerType<CommandLine>().as<ICommandLine>();
-	builder.registerType<DatabaseChecker>().as<IDatabaseChecker>();
 	builder.registerType<DatabaseMigrator>().as<IDatabaseMigrator>();
 	builder.registerType<DataItemFactory>().as<IDataItemFactory>();
 	builder.registerType<FilteredProxyModel>().as<AbstractFilteredProxyModel>();
@@ -87,8 +88,7 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<CollectionController>().as<ICollectionController>().singleInstance();
 	builder.registerType<CollectionProvider>().as<ICollectionProvider>().singleInstance();
 	builder.registerType<CommandExecutor>().as<IScriptController::ICommandExecutor>().singleInstance();
-	builder.registerType<DatabaseController>().as<IDatabaseController>().singleInstance();
-	builder.registerType<DatabaseUser>().as<IDatabaseUser>().singleInstance();
+	builder.registerType<DatabaseProvider>().as<IDatabaseController>().singleInstance();
 	builder.registerType<DataProvider>().as<IDataProvider>().singleInstance();
 	builder.registerType<DataProvider>().as<IFilterDataProvider>().singleInstance();
 	builder.registerType<FilterController>().as<IFilterController>().singleInstance();
@@ -100,6 +100,11 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<ReaderController>().as<IReaderController>().singleInstance();
 	builder.registerType<SearchController>().as<IBookSearchController>().singleInstance();
 
+	builder
+		.registerInstanceFactory([&](Hypodermic::ComponentContext& ctx) {
+			return ctx.resolve<IDatabaseController>();
+		})
+		.as<IDatabaseProvider>();
 	builder
 		.registerInstanceFactory([&](Hypodermic::ComponentContext& ctx) {
 			return ctx.resolve<IDataProvider>();

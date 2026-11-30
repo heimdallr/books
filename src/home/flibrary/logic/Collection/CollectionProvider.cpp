@@ -13,7 +13,7 @@
 #include "database/interface/IQuery.h"
 
 #include "interface/localization.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 #include "platform/StrUtil.h"
 #include "util/IExecutor.h"
@@ -52,8 +52,9 @@ TR_DEF
 class CollectionProvider::Impl final : public Observable<ICollectionsObserver>
 {
 public:
-	explicit Impl(std::shared_ptr<ISettings> settings)
-		: m_settings { std::move(settings) }
+	explicit Impl(ISettings& settings)
+		: m_collections { CollectionImpl::Deserialize(settings) }
+		, m_activeCollection { FindCollectionById(CollectionImpl::GetActive(settings)) }
 	{
 	}
 
@@ -64,17 +65,13 @@ public:
 
 	Collection& GetActiveCollection() noexcept
 	{
-		const auto id         = GetActiveCollectionId();
-		auto       collection = FindCollectionById(id);
-		assert(collection);
-		return *collection;
+		assert(m_activeCollection);
+		return *m_activeCollection;
 	}
 
 	bool ActiveCollectionExists() noexcept
 	{
-		const auto  id         = GetActiveCollectionId();
-		const auto* collection = FindCollectionById(id);
-		return !!collection;
+		return !!m_activeCollection;
 	}
 
 	Collection* FindCollectionById(const QString& id) noexcept
@@ -91,16 +88,16 @@ public:
 
 	QString GetActiveCollectionId() const noexcept
 	{
-		return CollectionImpl::GetActive(*m_settings);
+		return m_activeCollection ? m_activeCollection->id : QString {};
 	}
 
 private:
-	PropagateConstPtr<ISettings, std::shared_ptr> m_settings;
-	Collections                                   m_collections { CollectionImpl::Deserialize(*m_settings) };
+	Collections m_collections;
+	Collection* m_activeCollection;
 };
 
-CollectionProvider::CollectionProvider(std::shared_ptr<ISettings> settings)
-	: m_impl { std::make_unique<Impl>(std::move(settings)) }
+CollectionProvider::CollectionProvider(const std::shared_ptr<ISettings>& settings)
+	: m_impl { std::make_unique<Impl>(*settings) }
 {
 	PLOGV << "CollectionProvider created";
 }
@@ -168,7 +165,7 @@ QString CollectionProvider::GetActiveCollectionId() const noexcept
 	return m_impl->GetActiveCollectionId();
 }
 
-QStringList CollectionProvider::GetCollectionStatistics(const IDatabaseUser& databaseUser, const bool withAdditionalInfo) const
+QStringList CollectionProvider::GetCollectionStatistics(DB::IDatabase& db, const bool withAdditionalInfo) const
 {
 	static constexpr auto dbStatQueryText = "select count(42) from Folders union all "
 											"select count(42) from Authors union all "
@@ -198,8 +195,7 @@ QStringList CollectionProvider::GetCollectionStatistics(const IDatabaseUser& dat
 		QT_TRANSLATE_NOOP("CollectionStatistics", "Groups:"),   QT_TRANSLATE_NOOP("CollectionStatistics", "Books:"),     QT_TRANSLATE_NOOP("CollectionStatistics", "Deleted books:"),
 	};
 
-	const auto bookQuery = databaseUser.Database()->CreateQuery(dbStatQueryText);
-	for (auto&& [it, name] : std::views::zip(*bookQuery, names))
+	for (const auto bookQuery = db.CreateQuery(dbStatQueryText); auto&& [it, name] : std::views::zip(*bookQuery, names))
 		stats << QString("%1 %2").arg(Loc::Tr(CONTEXT, name)).arg(it.Get<const char*>(0));
 
 	return stats;

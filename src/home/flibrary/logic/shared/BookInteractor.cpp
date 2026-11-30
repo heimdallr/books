@@ -38,6 +38,7 @@ inline constexpr const char* NAVIGATION_ID_QUERY[] = {
 	"select FolderID from Books where BookID = ?",
 	"select Lang from Books where BookID = ?",
 	"select GroupID from Groups_List_User where ObjectID = ? order by CreatedAt desc limit 1",
+	"select FavoriteID from Favorites where ObjectID = ? limit 1",
 	nullptr,
 	nullptr,
 	"select 42",
@@ -163,7 +164,7 @@ struct BookInteractor::Impl final : IBookInteractorImpl
 	std::shared_ptr<const ISettings>           settings;
 	std::shared_ptr<const IBookExtractor>      bookExtractor;
 	std::shared_ptr<const IReaderController>   readerController;
-	std::shared_ptr<const IDatabaseUser>       databaseUser;
+	std::shared_ptr<const IDatabaseProvider>   databaseProvider;
 	std::shared_ptr<const ICollectionProvider> collectionProvider;
 	std::shared_ptr<IScriptControllerProvider> scriptControllerProvider;
 
@@ -173,7 +174,7 @@ struct BookInteractor::Impl final : IBookInteractorImpl
 		std::shared_ptr<const ISettings>            settings,
 		std::shared_ptr<const IBookExtractor>       bookExtractor,
 		std::shared_ptr<const IReaderController>    readerController,
-		std::shared_ptr<const IDatabaseUser>        databaseUser,
+		std::shared_ptr<const IDatabaseProvider>    databaseProvider,
 		std::shared_ptr<const ICollectionProvider>  collectionProvider,
 		std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
 	)
@@ -182,7 +183,7 @@ struct BookInteractor::Impl final : IBookInteractorImpl
 		, settings { std::move(settings) }
 		, bookExtractor { std::move(bookExtractor) }
 		, readerController { std::move(readerController) }
-		, databaseUser { std::move(databaseUser) }
+		, databaseProvider { std::move(databaseProvider) }
 		, collectionProvider { std::move(collectionProvider) }
 		, scriptControllerProvider { std::move(scriptControllerProvider) }
 	{
@@ -278,23 +279,29 @@ private: // IBookInteractorImpl
 		if (std::get<0>(description) == NavigationMode::Unknown)
 			return Read(bookId, {}, {});
 
-		const auto db    = databaseUser->Database();
-		const auto query = db->CreateQuery(std::get<1>(description), bookId);
-		const auto match = *query | std::views::transform([&](const auto& item) {
-			return std::invoke(std::get<2>(description), title, item);
-		}) | std::views::filter([](const auto& item) {
-			return !item.first.isEmpty();
-		}) | std::ranges::to<std::vector>();
+		auto callback = [this, bookId, &description](const std::vector<std::pair<QString, QString>>& match) {
+			if (match.empty())
+				return assert(false && "unexpected logic"), Read(bookId, {}, {});
 
-		if (match.empty())
-			return assert(false && "unexpected logic"), Read(bookId, {}, {});
+			if (match.size() == 1)
+				return ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match.front().first);
 
-		if (match.size() == 1)
-			return ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match.front().first);
+			uiFactory->ExecMenu(match | std::views::values | std::ranges::to<QStringList>(), [&](const int n) {
+				ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match[static_cast<size_t>(n)].first);
+			});
+		};
 
-		uiFactory->ExecMenu(match | std::views::values | std::ranges::to<QStringList>(), [&](const int n) {
-			ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match[static_cast<size_t>(n)].first);
-		});
+		databaseProvider->Execute({ "get navigation object", [&description, bookId, title = title.toString(), callback = std::move(callback)](DB::IDatabase& db) mutable {
+									   const auto query = db.CreateQuery(std::get<1>(description), bookId);
+									   auto       match = *query | std::views::transform([&](const auto& item) {
+										   return std::invoke(std::get<2>(description), title, item);
+									   }) | std::views::filter([](const auto& item) {
+										   return !item.first.isEmpty();
+									   }) | std::ranges::to<std::vector>();
+									   return [match = std::move(match), callback = std::move(callback)](size_t) {
+										   callback(match);
+									   };
+								   } });
 	}
 
 #define NAVIGATION_MODE_ITEM(NAME) void FindWith##NAME(const long long bookId, const QStringList&, const QString&) const override { FindWithImpl(NavigationMode::NAME, bookId); }
@@ -314,7 +321,7 @@ private:
 			tempDir = std::make_shared<QTemporaryDir>();
 
 		const auto fillTemplateConverter = ILogicFactory::Lock(logicFactory)->CreateFillTemplateConverter(options.createFillTemplateConverterParameter);
-		const auto db                    = databaseUser->Database();
+		const auto db                    = databaseProvider->GetDatabase();
 		fillTemplateConverter->Fill(*db, book.dstFileName, book, tempDir ? tempDir->filePath("") : folder);
 
 		if (!options.ext.isEmpty())
@@ -336,7 +343,7 @@ private:
 		if (!NAVIGATION_ID_QUERY[navigationIndex])
 			return;
 
-		const auto db    = databaseUser->Database();
+		const auto db    = databaseProvider->GetDatabase();
 		const auto query = db->CreateQuery(NAVIGATION_ID_QUERY[navigationIndex]);
 		query->Execute(bookId);
 		if (!query->Eof())
@@ -350,7 +357,7 @@ BookInteractor::BookInteractor(
 	std::shared_ptr<const ISettings>            settings,
 	std::shared_ptr<const IBookExtractor>       bookExtractor,
 	std::shared_ptr<const IReaderController>    readerController,
-	std::shared_ptr<const IDatabaseUser>        databaseUser,
+	std::shared_ptr<const IDatabaseProvider>    databaseProvider,
 	std::shared_ptr<const ICollectionProvider>  collectionProvider,
 	std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
 )
@@ -359,7 +366,7 @@ BookInteractor::BookInteractor(
 	           std::move(settings),
 	           std::move(bookExtractor),
 	           std::move(readerController),
-	           std::move(databaseUser),
+	           std::move(databaseProvider),
 	           std::move(collectionProvider),
 	           std::move(scriptControllerProvider) }
 {

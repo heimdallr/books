@@ -4,12 +4,13 @@
 
 #include "fnd/NonCopyMovable.h"
 
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IUserDataController.h"
 #include "interface/ui/IUiFactory.h"
 
 #include "constants/UserData.h"
 
+class QIODevice;
 class QString;
 
 namespace HomeCompa::DB {
@@ -26,27 +27,29 @@ class IExecutor;
 
 namespace HomeCompa::Flibrary {
 
-class UserDataController : public IUserDataController
+class UserDataController final : public IUserDataController
 {
 	NON_COPY_MOVABLE(UserDataController)
 
 public:
-	UserDataController(std::shared_ptr<IDatabaseUser> databaseUser, std::shared_ptr<IUiFactory> uiFactory);
+	UserDataController(std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<IUiFactory> uiFactory);
 	~UserDataController() override;
 
 private: // IUserDataController
 	void Backup(Callback callback) const override;
 	void Restore(Callback callback) const override;
-	void Backup(QString path, Callback callback) const override;
-	void Restore(QString path, Callback callback) const override;
+	void Backup(const QString& path, Callback callback) const override;
+	void Restore(const QString& path, Callback callback) const override;
+	void Backup(QIODevice& stream, Callback callback) const override;
+	void Restore(QIODevice& stream, RestoreMode mode, Callback callback) const override;
 
 private:
-	using DoFunction = void (*)(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, UserData::Callback callback);
-	void Do(Callback callback, QString fileName, const char* successMessage, DoFunction f) const;
+	using DoFunction = void (*)(const IDatabaseProvider& databaseProvider, QIODevice& stream, UserData::Callback callback);
+	void Do(Callback callback, QIODevice& stream, const char* successMessage, DoFunction f) const;
 
 private:
-	std::shared_ptr<const IDatabaseUser> m_databaseUser;
-	std::shared_ptr<const IUiFactory>    m_uiFactory;
+	std::shared_ptr<const IDatabaseProvider> m_databaseProvider;
+	std::shared_ptr<const IUiFactory>        m_uiFactory;
 };
 
 } // namespace HomeCompa::Flibrary

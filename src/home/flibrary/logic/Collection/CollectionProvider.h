@@ -2,11 +2,10 @@
 
 #include <memory>
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 
 #include "interface/logic/ICollectionProvider.h"
-
-#include "settings/ISettings.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -17,7 +16,7 @@ class CollectionProvider final : public ICollectionProvider
 	NON_COPY_MOVABLE(CollectionProvider)
 
 public:
-	explicit CollectionProvider(std::shared_ptr<ISettings> settings);
+	explicit CollectionProvider(const std::shared_ptr<ISettings>& settings);
 	~CollectionProvider() override;
 
 private: // ICollectionProvider
@@ -32,7 +31,7 @@ private: // ICollectionProvider
 	[[nodiscard]] const Collection&  GetActiveCollection() const noexcept override;
 	[[nodiscard]] bool               ActiveCollectionExists() const noexcept override;
 	[[nodiscard]] QString            GetActiveCollectionId() const noexcept override;
-	[[nodiscard]] QStringList        GetCollectionStatistics(const IDatabaseUser& databaseUser, bool withAdditionalInfo) const override;
+	[[nodiscard]] QStringList        GetCollectionStatistics(DB::IDatabase& db, bool withAdditionalInfo) const override;
 
 	void RegisterObserver(ICollectionsObserver* observer) override;
 	void UnregisterObserver(ICollectionsObserver* observer) override;

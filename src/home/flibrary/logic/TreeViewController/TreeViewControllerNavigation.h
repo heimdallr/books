@@ -7,7 +7,7 @@
 #include "interface/logic/IAuthorAnnotationController.h"
 #include "interface/logic/ICollectionProvider.h"
 #include "interface/logic/IDataProvider.h"
-#include "interface/logic/IDatabaseController.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IFilterController.h"
 #include "interface/logic/ILogicFactory.h"
 #include "interface/ui/IUiFactory.h"
@@ -24,12 +24,13 @@ public:
 	TreeViewControllerNavigation(
 		std::shared_ptr<ISettings>                   settings,
 		const std::shared_ptr<IModelProvider>&       modelProvider,
+		const std::shared_ptr<IDatabaseController>&  databaseController,
 		const std::shared_ptr<const ILogicFactory>&  logicFactory,
 		std::shared_ptr<const ICollectionProvider>   collectionProvider,
 		std::shared_ptr<const IMenuCustomizer>       menuCustomizer,
 		std::shared_ptr<INavigationInfoProvider>     dataProvider,
 		std::shared_ptr<IUiFactory>                  uiFactory,
-		std::shared_ptr<IDatabaseController>         databaseController,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
 		std::shared_ptr<IAnnotationController>       annotationController,
 		std::shared_ptr<IAuthorAnnotationController> authorAnnotationController,
 		std::shared_ptr<IFilterController>           filterController

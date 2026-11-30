@@ -2,18 +2,19 @@
 
 #include <format>
 
+#include "fnd/ISettings.h"
+
 #include "database/interface/IDatabase.h"
 #include "database/interface/IQuery.h"
 #include "database/interface/ITemporaryTable.h"
 #include "database/interface/ITransaction.h"
 
 #include "interface/localization.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IProgressController.h"
 
 #include "data/DataItem.h"
 #include "inpx/InpxConstant.h"
-#include "settings/ISettings.h"
 #include "util/GenresLocalization.h"
 #include "util/language.h"
 
@@ -118,7 +119,7 @@ IDataItem::Ptr CreateBookItem(const DB::IQuery& query)
 	return item;
 }
 
-bool ChangeBookRemoved(DB::IDatabase& db, const std::unordered_set<long long>& ids, const bool remove, const std::shared_ptr<IProgressController>& progressController)
+bool ChangeBookRemoved(DB::IDatabaseWritable& db, const std::unordered_set<long long>& ids, const bool remove, const std::shared_ptr<IProgressController>& progressController)
 {
 	auto       progressItem = progressController ? progressController->Add(static_cast<int64_t>(11 * ids.size() / 10)) : std::make_unique<IProgressController::ProgressItemStub>();
 	bool       ok           = true;
@@ -166,7 +167,7 @@ IsDeleted = excluded.IsDeleted, CreatedAt = excluded.CreatedAt)";
 	return transaction->Commit() && ok;
 }
 
-void CreateHistoryTable(DB::IDatabase& db, const ISettings& settings)
+void CreateHistoryTable(DB::IDatabaseWritable& db, const ISettings& settings)
 {
 	try
 	{

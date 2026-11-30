@@ -2,6 +2,7 @@
 
 #include <QMainWindow>
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
@@ -9,8 +10,7 @@
 #include "interface/logic/ICollectionController.h"
 #include "interface/logic/ICollectionUpdateChecker.h"
 #include "interface/logic/ICommandLine.h"
-#include "interface/logic/IDatabaseChecker.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IJokeRequesterFactory.h"
 #include "interface/logic/ILogController.h"
 #include "interface/logic/ILogicFactory.h"
@@ -24,7 +24,6 @@
 #include "interface/ui/IUiFactory.h"
 
 #include "gutil/interface/IParentWidgetProvider.h"
-#include "settings/ISettings.h"
 
 #include "AnnotationWidget.h"
 #include "AuthorAnnotationWidget.h"
@@ -47,9 +46,8 @@ public:
 		std::shared_ptr<const IStyleApplierFactory>     styleApplierFactory,
 		std::shared_ptr<const IJokeRequesterFactory>    jokeRequesterFactory,
 		std::shared_ptr<const IUiFactory>               uiFactory,
-		std::shared_ptr<const IDatabaseUser>            databaseUser,
+		std::shared_ptr<const IDatabaseProvider>        databaseProvider,
 		std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker,
-		std::shared_ptr<const IDatabaseChecker>         databaseChecker,
 		std::shared_ptr<const ICommandLine>             commandLine,
 		std::shared_ptr<ISettings>                      settings,
 		std::shared_ptr<ICollectionController>          collectionController,

@@ -100,7 +100,6 @@ constexpr auto SHOW_ALREADY_READ_KEY              = "ui/View/ShowAlreadyReadBook
 constexpr auto SHOW_ANNOTATION_CONTENT_KEY        = "ui/View/AnnotationContent";
 constexpr auto SHOW_ANNOTATION_COVER_BUTTONS_KEY  = "ui/View/AnnotationCoverButtons";
 constexpr auto SHOW_ANNOTATION_COVER_KEY          = "ui/View/AnnotationCover";
-constexpr auto SHOW_ANNOTATION_JOKES_KEY_TEMPLATE = "Preferences/AnnotationJokes/%1";
 constexpr auto SHOW_ANNOTATION_KEY                = "ui/View/Annotation";
 constexpr auto SHOW_ANNOTATION_METADATA_KEY       = "ui/View/AnnotationMetadata";
 constexpr auto SHOW_AUTHOR_ANNOTATION_KEY         = "ui/View/AuthorAnnotation";
@@ -111,11 +110,13 @@ constexpr auto SHOW_TOOLBAR_KEY                   = "ui/View/ShowToolBar";
 constexpr auto CHECK_FOR_UPDATE_ON_START_KEY      = "ui/View/CheckForUpdateOnStart";
 constexpr auto MAIN_WINDOW_STATE                  = "ui/MainWindow/WindowState";
 constexpr auto TOOLBAR_ORDER_KEY                  = "ui/MenuCustomization/ToolbarOrder";
+constexpr auto SHOW_ANNOTATION_JOKES_KEY_TEMPLATE = "Preferences/AnnotationJokes/%1";
 constexpr auto START_FOCUSED_CONTROL              = "Preferences/StartFocusedControl";
 constexpr auto TOOLBAR_WITH_MAIN_MENU             = "Preferences/ToolbarWithMainMenu";
 constexpr auto TOOLBAR_POSITION                   = "Preferences/ToolbarPosition";
 constexpr auto STATUS_BAR_FONT_FAMILY             = "Preferences/StatusBar/Font/family";
 constexpr auto STATUS_BAR_FONT_SIZE               = "Preferences/StatusBar/Font/size";
+constexpr auto UI_CUSTOMIZATION_ENABLED_KEY       = "Preferences/UiCustomizationEnabled";
 constexpr auto QSS                                = "qss";
 constexpr auto SETTINGS_FILE_KEY                  = "settings_file";
 constexpr auto NAVIGATION_ACTION_ID_PROPERTY      = "navigationMode";
@@ -179,9 +180,7 @@ private: // QObject
 	QString GetPlaceholderText() const
 	{
 		QStringList list;
-#define SEARCH_BOOKS_PLACEHOLDER_ITEM(NAME)                                                                                                                                                                    \
-	if (m_action##NAME.isVisible() && m_action##NAME.isChecked())                                                                                                                                              \
-		list << Tr(SEARCH_BOOKS_PLACEHOLDER_##NAME);
+#define SEARCH_BOOKS_PLACEHOLDER_ITEM(NAME) if (m_action##NAME.isVisible() && m_action##NAME.isChecked()) list << Tr(SEARCH_BOOKS_PLACEHOLDER_##NAME);
 		SEARCH_BOOKS_PLACEHOLDER_ITEMS_X_MACRO
 #undef SEARCH_BOOKS_PLACEHOLDER_ITEM
 
@@ -366,9 +365,8 @@ public:
 		std::shared_ptr<const IStyleApplierFactory>     styleApplierFactory,
 		std::shared_ptr<const IJokeRequesterFactory>    jokeRequesterFactory,
 		std::shared_ptr<const IUiFactory>               uiFactory,
-		std::shared_ptr<const IDatabaseUser>            databaseUser,
+		std::shared_ptr<const IDatabaseProvider>        databaseProvider,
 		std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker,
-		std::shared_ptr<const IDatabaseChecker>         databaseChecker,
 		std::shared_ptr<const ICommandLine>             commandLine,
 		std::shared_ptr<ISettings>                      settings,
 		std::shared_ptr<ICollectionController>          collectionController,
@@ -394,7 +392,7 @@ public:
 		, m_styleApplierFactory { std::move(styleApplierFactory) }
 		, m_jokeRequesterFactory { std::move(jokeRequesterFactory) }
 		, m_uiFactory { std::move(uiFactory) }
-		, m_databaseUser { std::move(databaseUser) }
+		, m_databaseProvider { std::move(databaseProvider) }
 		, m_settings { std::move(settings) }
 		, m_collectionController { std::move(collectionController) }
 		, m_parentWidgetProvider { std::move(parentWidgetProvider) }
@@ -423,8 +421,10 @@ public:
 		CreateCollectionsMenu();
 		SetupHotkeys();
 		LoadGeometry();
-		StartDelayed([this, commandLine = std::move(commandLine), collectionUpdateChecker = std::move(collectionUpdateChecker), databaseChecker = std::move(databaseChecker)]() mutable {
-			CheckForUpdateCollection(*commandLine, *databaseChecker, std::move(collectionUpdateChecker));
+		if (m_settings->Get(UI_CUSTOMIZATION_ENABLED_KEY, false))
+			LoadLayout();
+		StartDelayed([this, commandLine = std::move(commandLine), collectionUpdateChecker = std::move(collectionUpdateChecker)]() mutable {
+			CheckForUpdateCollection(*commandLine, std::move(collectionUpdateChecker));
 			m_recentOpenBookController->SetMenu(m_ui.menuRecentBooks);
 			if (m_collectionController->ActiveCollectionExists())
 				RestoreUserData(m_collectionController->GetActiveCollectionId());
@@ -444,10 +444,6 @@ public:
 	{
 		SaveGeometry();
 		m_ui.annotationWidget->removeEventFilter(m_annotationWidgetEventFilter);
-		m_navigationViewController->UnregisterObserver(this);
-		m_collectionController->UnregisterObserver(this);
-		m_alphabetPanel->UnregisterObserver(this);
-		m_navigationUndoRedo->UnregisterObserver(this);
 		m_settings->Set(MAIN_WINDOW_STATE, m_self.saveState());
 	}
 
@@ -610,14 +606,16 @@ private: // ILineOption::IObserver
 	{
 		const auto logicFactory = ILogicFactory::Lock(m_logicFactory);
 		auto       books        = logicFactory->GetExtractedBooks(m_booksWidget->GetView()->model(), m_booksWidget->GetView()->currentIndex());
-
 		if (books.empty())
 			return;
 
-		const auto converter = logicFactory->CreateFillTemplateConverter();
-		auto       db        = m_databaseUser->Database();
-		converter->Fill(*db, value, books.front(), Tr(MY_FOLDER));
-		PLOGI << books.front().dstFileName;
+		auto converter = logicFactory->CreateFillTemplateConverter();
+		m_databaseProvider->Execute({ "fill export file name template", [converter = std::move(converter), value, books = std::move(books)](DB::IDatabase& db) mutable {
+										 converter->Fill(db, value, books.front(), Tr(MY_FOLDER));
+										 return [books = std::move(books)](size_t) {
+											 PLOGI << books.front().dstFileName;
+										 };
+									 } });
 	}
 
 	void OnOptionEditingFinished(const QString& /*value*/) override
@@ -735,7 +733,7 @@ private: // ToolbarController::IObserver
 	}
 
 private:
-	void SetupObjectsConnectors()
+	void SetupObjectsConnectors() const
 	{
 		Util::ObjectsConnector::registerEmitter(ObjectConnectorID::BOOK_TITLE_TO_SEARCH_VISIBLE_CHANGED, &m_self, SIGNAL(BookTitleToSearchVisibleChanged()));
 		Util::ObjectsConnector::registerEmitter(ObjectConnectorID::SET_TOOLBAR_POSITION, &m_self, SIGNAL(SetToolBarPosition(const QString&, QWidget*)));
@@ -795,7 +793,7 @@ private:
 		if (m_collectionController->ActiveCollectionExists())
 			m_self.setWindowTitle(QString("%1 - [ %2 ]").arg(getProductName(), m_collectionController->GetActiveCollection().name));
 
-		m_self.addAction(m_ui.actionShowQueryWindow);
+		m_self.addActions({ m_ui.actionShowQueryWindow, m_ui.actionSerializeLayouts });
 
 		SetupActionsNavigation();
 		OnModeChanged(m_navigationViewController->GetModeIndex());
@@ -984,18 +982,22 @@ private:
 			m_collectionController->AddCollection({});
 		});
 		connect(m_ui.actionRecreateCollection, &QAction::triggered, &m_self, [this] {
-			m_databaseUser->SetSetting(IDatabaseUser::Key::DatabaseVersion, -1);
+			m_databaseProvider->SetSetting(IDatabaseProvider::Key::DatabaseVersion, -1);
 			Reboot();
 		});
 		connect(m_ui.actionRescanCollectionFolder, &QAction::triggered, &m_self, [this] {
 			m_collectionController->RescanCollectionFolder();
 		});
 		connect(m_ui.actionShowCollectionStatisticsDialog, &QAction::triggered, &m_self, [this] {
-			auto stats = m_collectionController->GetCollectionStatistics(*m_databaseUser);
-			std::ranges::transform(stats, stats.begin(), [](const auto& item) {
-				return QString("<tr><td>%1</td></tr>").arg(item);
-			});
-			m_uiFactory->ShowInfo(QString("<table>%1</table>").arg(stats.join('\n')));
+			m_databaseProvider->Execute({ "get collection statistics", [this](DB::IDatabase& db) {
+											 auto stats = m_collectionController->GetCollectionStatistics(db);
+											 std::ranges::transform(stats, stats.begin(), [](const auto& item) {
+												 return QString("<tr><td>%1</td></tr>").arg(item);
+											 });
+											 return [this, stats = std::move(stats)](size_t) {
+												 m_uiFactory->ShowInfo(QString("<table>%1</table>").arg(stats.join('\n')));
+											 };
+										 } });
 		});
 		connect(m_ui.actionRemoveCollection, &QAction::triggered, &m_self, [this] {
 			m_collectionController->RemoveCollection();
@@ -1178,8 +1180,8 @@ private:
 		connect(m_ui.actionFontSettings, &QAction::triggered, &m_self, [&] {
 			if (const auto font = m_uiFactory->GetFont(Tr(FONT_DIALOG_TITLE), m_self.font()))
 			{
-				const SettingsGroup group(*m_settings, Global::FONT_KEY);
-				Util::Serialize(*font, *m_settings);
+				const auto group = m_settings->CreateGroupSettings(Global::FONT_KEY);
+				Util::Serialize(*font, *group);
 			}
 		});
 	}
@@ -1338,13 +1340,16 @@ private:
 		SEARCH_BOOKS_PLACEHOLDER_ITEMS_X_MACRO
 #undef SEARCH_BOOKS_PLACEHOLDER_ITEM
 
-		const auto db = m_databaseUser->Database();
-		if (!db)
+		if (!m_collectionController->ActiveCollectionExists())
 			return;
 
-		const auto query = db->CreateQuery("SELECT exists(SELECT 42 FROM Annotations)");
-		query->Execute();
-		m_ui.actionSearchByANNOTATION->setVisible(query->Get<int>(0) != 0);
+		m_databaseProvider->Execute({ "check annotations exist", [action = m_ui.actionSearchByANNOTATION](DB::IDatabase& db) {
+										 const auto query = db.CreateQuery("SELECT exists(SELECT 42 FROM Annotations)");
+										 query->Execute();
+										 return [action, exist = query->Get<int>(0) != 0](size_t) {
+											 action->setVisible(exist);
+										 };
+									 } });
 	}
 
 	void ConnectActionsSettings()
@@ -1431,6 +1436,11 @@ private:
 			m_queryWindow = m_uiFactory->CreateQueryWindow();
 			m_queryWindow->show();
 		});
+		m_ui.actionSerializeLayouts->setEnabled(m_settings->Get(UI_CUSTOMIZATION_ENABLED_KEY, false));
+		if (m_ui.actionSerializeLayouts->isEnabled())
+			connect(m_ui.actionSerializeLayouts, &QAction::triggered, &m_self, [this] {
+				SaveLayout();
+			});
 	}
 
 	template <typename T = QAction>
@@ -1761,7 +1771,7 @@ private:
 		});
 	}
 
-	void CheckForUpdateCollection(const ICommandLine& commandLine, const IDatabaseChecker& databaseChecker, std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker)
+	void CheckForUpdateCollection(const ICommandLine& commandLine, std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker)
 	{
 		if (m_collectionToRecreate)
 			return m_collectionController->CreateCollection(*m_collectionToRecreate);
@@ -1775,10 +1785,14 @@ private:
 			if (!m_ui.actionShowLog->isChecked())
 				m_ui.actionShowLog->trigger();
 
-			return m_collectionController->AddCollection(commandLine.GetInpxDir());
+			if (m_collectionController->AddCollection(commandLine.GetInpxDir()))
+				return;
+
+			if (!m_collectionController->ActiveCollectionExists())
+				return QCoreApplication::exit();
 		}
 
-		if (!databaseChecker.IsDatabaseValid())
+		if (!m_databaseProvider->IsDatabaseValid())
 		{
 			m_uiFactory->ShowWarning(Tr(DATABASE_BROKEN).arg(m_collectionController->GetActiveCollection().GetDatabase()));
 			return QCoreApplication::exit(Global::APP_FAILED);
@@ -1788,7 +1802,7 @@ private:
 		collectionUpdateCheckerRef.CheckForUpdate([this, collectionUpdateChecker = std::move(collectionUpdateChecker)](const bool result, const Collection& updatedCollection) mutable {
 			if (result && m_collectionController->OnInpxUpdateChecked(updatedCollection))
 			{
-				m_databaseUser->SetSetting(IDatabaseUser::Key::DatabaseVersion, -1);
+				m_databaseProvider->SetSetting(IDatabaseProvider::Key::DatabaseVersion, -1);
 				return Reboot();
 			}
 
@@ -1943,7 +1957,7 @@ private:
 	std::shared_ptr<const IStyleApplierFactory>  m_styleApplierFactory;
 	std::shared_ptr<const IJokeRequesterFactory> m_jokeRequesterFactory;
 	std::shared_ptr<const IUiFactory>            m_uiFactory;
-	std::shared_ptr<const IDatabaseUser>         m_databaseUser;
+	std::shared_ptr<const IDatabaseProvider>     m_databaseProvider;
 
 	PropagateConstPtr<ISettings, std::shared_ptr>                 m_settings;
 	PropagateConstPtr<ICollectionController, std::shared_ptr>     m_collectionController;
@@ -2002,9 +2016,8 @@ MainWindow::MainWindow(
 	std::shared_ptr<const IStyleApplierFactory>     styleApplierFactory,
 	std::shared_ptr<const IJokeRequesterFactory>    jokeRequesterFactory,
 	std::shared_ptr<const IUiFactory>               uiFactory,
-	std::shared_ptr<const IDatabaseUser>            databaseUser,
+	std::shared_ptr<const IDatabaseProvider>        databaseProvider,
 	std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker,
-	std::shared_ptr<const IDatabaseChecker>         databaseChecker,
 	std::shared_ptr<const ICommandLine>             commandLine,
 	std::shared_ptr<ISettings>                      settings,
 	std::shared_ptr<ICollectionController>          collectionController,
@@ -2031,9 +2044,8 @@ MainWindow::MainWindow(
 		  std::move(styleApplierFactory),
 		  std::move(jokeRequesterFactory),
 		  std::move(uiFactory),
-		  std::move(databaseUser),
+		  std::move(databaseProvider),
 		  std::move(collectionUpdateChecker),
-		  std::move(databaseChecker),
 		  std::move(commandLine),
 		  std::move(settings),
 		  std::move(collectionController),

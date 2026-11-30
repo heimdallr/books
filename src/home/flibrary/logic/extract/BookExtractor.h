@@ -1,13 +1,12 @@
 #pragma once
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
 #include "interface/logic/IBookExtractor.h"
 #include "interface/logic/ICollectionProvider.h"
-#include "interface/logic/IDatabaseUser.h"
-
-#include "settings/ISettings.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -16,7 +15,7 @@ class BookExtractor final : public IBookExtractor
 	NON_COPY_MOVABLE(BookExtractor)
 
 public:
-	BookExtractor(std::shared_ptr<const ISettings> settings, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseUser> databaseUser);
+	BookExtractor(std::shared_ptr<const ISettings> settings, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider);
 	~BookExtractor() override;
 
 private: // IBookExtractor

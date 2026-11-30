@@ -3,7 +3,7 @@
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/ProductConstant.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IFilterProvider.h"
 
 #include "constants/filter.h"
@@ -17,6 +17,9 @@ using namespace HomeCompa::Flibrary;
 using namespace HomeCompa;
 
 namespace {
+
+constexpr std::string_view FIELD_NAMES[] { "LastName||','||FirstName||','||MiddleName", "SeriesTitle", "FB2Code", "", "KeywordTitle", "", "", "LanguageCode", "Title", "", "", "", "", "", "" };
+static_assert(static_cast<size_t>(NavigationMode::Last) == std::size(FIELD_NAMES));
 
 class FilterRestorer final : public IRestorer
 {
@@ -32,7 +35,7 @@ private: // IRestorer
 		m_dataValues->emplace_back(attributes.GetAttribute(Title).toString(), attributes.GetAttribute(Flag).toInt());
 	}
 
-	void Restore(DB::IDatabase& db) const override
+	void Restore(DB::IDatabaseWritable& db) const override
 	{
 		const auto tr    = db.CreateTransaction();
 		auto       range = IFilterProvider::GetDescriptions();

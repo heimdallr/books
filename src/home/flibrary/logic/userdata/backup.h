@@ -1,23 +1,17 @@
 #pragma once
 
-class QString;
-
 #include "constants/UserData.h"
 
-namespace HomeCompa::DB {
+class QIODevice;
 
-class IDatabase;
+namespace HomeCompa::Flibrary {
 
-}
-
-namespace HomeCompa::Util {
-
-class IExecutor;
+class IDatabaseProvider;
 
 }
 
 namespace HomeCompa::Flibrary::UserData {
 
-void Backup(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, Callback callback);
+void Backup(const IDatabaseProvider& databaseProvider, QIODevice& stream, Callback callback);
 
 }

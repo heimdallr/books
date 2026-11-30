@@ -7,6 +7,7 @@
 #include <set>
 #include <sstream>
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDirIterator>
 #include <QFile>
@@ -16,8 +17,6 @@
 #include <QJsonValue>
 #include <QRegularExpression>
 #include <QTemporaryDir>
-
-#include <boost/iterator/iterator_facade.hpp>
 
 #include "fnd/IsOneOf.h"
 #include "fnd/StrUtil.h"
@@ -41,6 +40,7 @@
 #include "Constant.h"
 #include "InpxConstant.h"
 #include "QtTypes.h"
+#include "dictionary.h"
 #include "log.h"
 #include "types.h"
 #include "zip.h"
@@ -52,185 +52,14 @@ using namespace Util;
 namespace {
 
 constexpr auto INVALID_INDEX = std::numeric_limits<size_t>::max();
+constexpr auto MEMORY        = "memory";
+constexpr auto BASE64        = "_BASE64";
 
 const QString EMPTY_STRING;
 const QString UNKNOWN_ROOT        = "unknown_root";
 const QString AUTHOR_UNKNOWN_STR  = QString(Global::AUTHOR_UNKNOWN) + Inpx::LIST_SEPARATOR;
 const QString GENRE_NOT_SPECIFIED = QString(UNORDERED_GENRE) + Inpx::LIST_SEPARATOR;
 size_t        g_id                = 0;
-
-class Dictionary
-{
-	using DataStorage = std::unordered_map<QString, size_t, WStringHash, WStringEqualTo>;
-	using ViewStorage = std::unordered_map<QStringView, size_t, WStringHash, WStringEqualTo>;
-
-public:
-	using value_type = std::pair<QStringView, size_t>;
-
-public:
-	class const_iterator : public boost::iterator_facade<const_iterator, value_type, boost::forward_traversal_tag>
-	{
-	public:
-		const_iterator(const DataStorage& dataStorage, const ViewStorage& viewStorage, const DataStorage::const_iterator& dataIt, const ViewStorage::const_iterator& viewIt)
-			: m_dataStorage { &dataStorage }
-			, m_viewStorage { &viewStorage }
-			, m_dataIt { dataIt }
-			, m_viewIt { viewIt }
-		{
-			UpdateValue();
-		}
-
-		template <class OtherValue>
-		explicit const_iterator(const OtherValue& other)
-			: m_dataStorage { other.dataStorage }
-			, m_viewStorage { other.viewStorage }
-			, m_dataIt { other.dataIt }
-			, m_viewIt { other.viewIt }
-		{
-			UpdateValue();
-		}
-
-	private:
-		friend class boost::iterator_core_access;
-
-		template <class OtherValue>
-		bool equal(const OtherValue& other) const
-		{
-			return this->m_dataIt == other.m_dataIt && this->m_viewIt == other.m_viewIt;
-		}
-
-		void increment()
-		{
-			if (m_dataIt != m_dataStorage->end())
-			{
-				++m_dataIt;
-				if (m_dataIt == m_dataStorage->end())
-					m_viewIt = m_viewStorage->begin();
-			}
-			else
-			{
-				++m_viewIt;
-			}
-
-			UpdateValue();
-		}
-
-		value_type& dereference() const
-		{
-			return m_value;
-		}
-
-		void UpdateValue() const
-		{
-			if (m_dataIt != m_dataStorage->end())
-			{
-				m_value.first  = m_dataIt->first;
-				m_value.second = m_dataIt->second;
-			}
-			else if (m_viewIt != m_viewStorage->end())
-			{
-				m_value.first  = m_viewIt->first;
-				m_value.second = m_viewIt->second;
-			}
-		}
-
-	private:
-		const DataStorage* m_dataStorage { nullptr };
-		const ViewStorage* m_viewStorage { nullptr };
-
-		DataStorage::const_iterator m_dataIt;
-		ViewStorage::const_iterator m_viewIt;
-
-		mutable value_type m_value;
-	};
-
-public:
-	std::pair<QStringView, size_t> emplace(QString key, const size_t value)
-	{
-		if (const auto it = m_view.find(key); it != m_view.end())
-			return std::make_pair(it->first, it->second);
-
-		const auto it = m_data.try_emplace(std::move(key), value).first;
-		return std::make_pair(it->first, it->second);
-	}
-
-	std::pair<QStringView, size_t> emplace(const QStringView key, const size_t value)
-	{
-		if (const auto it = m_data.find(key); it != m_data.end())
-			return std::make_pair(it->first, it->second);
-
-		const auto it = m_view.try_emplace(key, value).first;
-		return std::make_pair(it->first, it->second);
-	}
-
-	bool contains(const QStringView key) const
-	{
-		return m_view.contains(key) || m_data.contains(key);
-	}
-
-	std::optional<size_t> find(const QStringView key) const
-	{
-		if (const auto it = m_view.find(key); it != m_view.end())
-			return it->second;
-
-		if (const auto it = m_data.find(key); it != m_data.end())
-			return it->second;
-
-		return std::nullopt;
-	}
-
-	size_t size() const noexcept
-	{
-		return m_data.size() + m_view.size();
-	}
-
-	bool empty() const noexcept
-	{
-		return m_data.empty() && m_view.empty();
-	}
-
-	template <typename F>
-	std::optional<size_t> find_if(const F& f) const
-	{
-		if (const auto it = std::ranges::find_if(m_data, f); it != m_data.end())
-			return it->second;
-
-		if (const auto it = std::ranges::find_if(m_view, f); it != m_view.end())
-			return it->second;
-
-		return std::nullopt;
-	}
-
-	size_t erase(const QStringView key)
-	{
-		const auto it = m_data.find(key);
-		return static_cast<size_t>(it != m_data.end() ? (m_data.erase(it), 1) : 0) + m_view.erase(key);
-	}
-
-	const_iterator cbegin() const
-	{
-		return { m_data, m_view, m_data.begin(), m_view.begin() };
-	}
-
-	const_iterator cend() const
-	{
-		return { m_data, m_view, m_data.cend(), m_view.cend() };
-	}
-
-private:
-	DataStorage m_data;
-	ViewStorage m_view;
-};
-
-Dictionary::const_iterator begin(const Dictionary& dictionary)
-{
-	return dictionary.cbegin();
-}
-
-Dictionary::const_iterator end(const Dictionary& dictionary)
-{
-	return dictionary.cend();
-}
 
 using Books  = std::vector<Book>;
 using Genres = std::vector<Genre>;
@@ -239,7 +68,7 @@ using Links  = std::unordered_map<size_t, std::vector<size_t>>;
 using GetIdFunctor = std::function<size_t(QStringView)>;
 using ParseChecker = std::function<bool(QStringView)>;
 using Splitter     = std::function<std::vector<QString>(QStringView)>;
-using InpxFolders  = std::map<std::pair<QString, QString>, QString, CaseInsensitiveComparer<>>;
+using InpxFolders  = std::map<std::pair<QString, QString>, QString, Comparer<>>;
 using BooksSeries  = std::unordered_map<size_t, std::vector<std::pair<size_t, std::optional<int>>>>;
 using Reviews      = std::map<QString, std::set<QString>>;
 using Annotations  = std::vector<std::pair<size_t, QString>>;
@@ -399,6 +228,42 @@ QStringView QNext(QString::const_iterator& beg, const QString::const_iterator en
 		return c.category() != QChar::Separator_Space;
 	});
 	return QNextRaw(beg, end, separator);
+}
+
+QString GetFieldListImpl(const Zip* zip)
+{
+	if (!zip)
+		return INP_FIELDS_DESCRIPTION_DEFAULT;
+
+	if (const auto fileList = zip->GetFileNameList(); !fileList.contains(STRUCTURE_INFO))
+		return INP_FIELDS_DESCRIPTION_DEFAULT;
+
+	const auto structureInfoFileContent = QString::fromUtf8(zip->Read(STRUCTURE_INFO)->GetStream().readAll());
+
+	auto structureInfoFileContentList = structureInfoFileContent.split('\n', Qt::SkipEmptyParts);
+	if (structureInfoFileContentList.size() == 1)
+		return structureInfoFileContent.simplified();
+
+	const QRegularExpression rx(R"((\d+?)\s+?(\S+?);.*)");
+
+	auto fields = std::views::iota(0, structureInfoFileContentList.size()) | std::views::transform([](const int item) {
+					  return std::make_pair(item, QString { "STUB_STUPID_FIELD" });
+				  })
+	            | std::views::common | std::ranges::to<std::map>();
+
+	for (const auto& item : structureInfoFileContentList)
+		if (const auto match = rx.match(item); match.hasMatch())
+			fields[match.captured(1).toInt()] = match.captured(2);
+
+	const std::unordered_map<QString, QString> replacement {
+		{ "KEYWORD", "KEYWORDS" }
+	};
+	return (fields | std::views::values | std::views::as_rvalue | std::views::transform([&](auto&& item) {
+				const auto it = replacement.find(item);
+				return it != replacement.end() ? it->second : std::forward<QString>(item);
+			})
+	        | std::ranges::to<QStringList>())
+	    .join(';');
 }
 
 auto LoadGenres(const QString& genresIniFileName)
@@ -597,19 +462,42 @@ struct InpxContent
 	std::vector<QString> inpx;
 };
 
-InpxContent ExtractInpxFileNames(const QString& inpxPath)
+std::pair<std::unique_ptr<Zip>, std::unique_ptr<QBuffer>> CreateInpxArchive(const QString& inpxPath)
 {
-	if (!QFile::exists(inpxPath))
+	std::pair<std::unique_ptr<Zip>, std::unique_ptr<QBuffer>> result;
+
+	bool inpxPathIsZipString = false;
+	if (inpxPath.endsWith(BASE64))
+	{
+		inpxPathIsZipString = true;
+	}
+	else if (!QFile::exists(inpxPath))
 	{
 		PLOGW << inpxPath << " not found";
-		return {};
+		return result;
 	}
 
-	InpxContent inpxContent;
+	const auto createZip = [&]() -> std::unique_ptr<Zip> {
+		if (!inpxPathIsZipString)
+			return std::make_unique<Zip>(inpxPath);
 
-	const auto zip = TRY(QString("open %1").arg(inpxPath), [&] {
-		return std::make_unique<Zip>(inpxPath);
-	});
+		auto inpxPathData = inpxPath.toUtf8();
+		inpxPathData.resize(inpxPathData.size() - 7);
+		result.second = std::make_unique<QBuffer>();
+		result.second->setData(QByteArray::fromBase64(inpxPathData));
+		result.second->open(QIODevice::ReadOnly);
+		return std::make_unique<Zip>(*result.second);
+	};
+
+	result.first = TRY(QString("open %1").arg(inpxPath), createZip);
+
+	return result;
+}
+
+InpxContent ExtractInpxFileNames(const QString& inpxPath)
+{
+	InpxContent inpxContent;
+	const auto [zip, _] = CreateInpxArchive(inpxPath);
 	if (!zip)
 		return inpxContent;
 
@@ -640,7 +528,7 @@ void GetDecodedStream(const Zip& zip, const QString& file, const std::function<v
 	});
 }
 
-bool ExecuteScript(DB::IDatabase& db, QString action, const QString& scriptFileName)
+bool ExecuteScript(DB::IDatabaseWritable& db, QString action, const QString& scriptFileName)
 {
 	Timer t(std::move(action));
 
@@ -681,7 +569,7 @@ bool ExecuteScript(DB::IDatabase& db, QString action, const QString& scriptFileN
 	return true;
 }
 
-void SetIsNavigationDeleted(DB::IDatabase& db)
+void SetIsNavigationDeleted(DB::IDatabaseWritable& db)
 {
 	const auto tr = db.CreateTransaction();
 	for (const auto& [table, where, _, join, additional] : IS_DELETED_UPDATE_ARGS)
@@ -696,7 +584,7 @@ void SetIsNavigationDeleted(DB::IDatabase& db)
 	tr->Commit();
 }
 
-int Analyze(DB::IDatabase& db)
+int Analyze(DB::IDatabaseWritable& db)
 {
 	SetIsNavigationDeleted(db);
 
@@ -718,7 +606,7 @@ int Analyze(DB::IDatabase& db)
 	return tr->Commit() ? 0 : 1;
 }
 
-void WriteDatabaseVersion(DB::IDatabase& db, const QString& statement)
+void WriteDatabaseVersion(DB::IDatabaseWritable& db, const QString& statement)
 {
 	const auto tr = db.CreateTransaction();
 	tr->CreateCommand(statement)->Execute();
@@ -726,7 +614,7 @@ void WriteDatabaseVersion(DB::IDatabase& db, const QString& statement)
 }
 
 template <typename Container, typename Functor>
-size_t StoreRange(DB::IDatabase& db, const QString& process, const std::string_view query, Container&& container, Functor&& f, const std::string_view queryAfter = {})
+size_t StoreRange(DB::IDatabaseWritable& db, const QString& process, const std::string_view query, Container&& container, Functor&& f, const std::string_view queryAfter = {})
 {
 	auto impl = [&] {
 		const auto rowsTotal = std::size(container);
@@ -796,7 +684,7 @@ std::pair<QStringView, QStringView> SplitNameSuffix(QStringView str)
 	return std::make_pair(lastName, nickName);
 }
 
-size_t Store(DB::IDatabase& db, Data& data)
+size_t Store(DB::IDatabaseWritable& db, Data& data)
 {
 	size_t result  = 0;
 	result        += StoreRange(
@@ -1010,9 +898,7 @@ InpxFolders GetInpxFolder(const Ini& ini, const bool needHashes)
 	{
 		PLOGV << "check " << inpxPath << " started";
 
-		const auto zip = TRY(QString("open %1").arg(inpxPath), [&] {
-			return std::make_unique<Zip>(inpxPath);
-		});
+		const auto [zip, zipStream] = CreateInpxArchive(inpxPath);
 		if (!zip)
 			continue;
 
@@ -1029,7 +915,7 @@ InpxFolders GetInpxFolder(const Ini& ini, const bool needHashes)
 			}()
 			                       : QString();
 
-			folders.try_emplace(std::make_pair(QFileInfo(inpxPath).fileName(), fileName), std::move(hash));
+			folders.try_emplace(std::make_pair(zipStream ? MEMORY : QFileInfo(inpxPath).fileName(), fileName), std::move(hash));
 		}
 
 		PLOGV << "check " << inpxPath << " finished";
@@ -1241,16 +1127,16 @@ public:
 			return processed;
 		};
 		(*m_executor)(
-			{ "Create collection", [&, process] {
+			{ "Create collection", [&, process](auto&) {
 				 const auto ok = TRY("create collection", process);
 
-				 const auto genres = static_cast<size_t>(std::ranges::count_if(
-										 m_data.genres,
-										 [](const Genre& genre) {
-											 return genre.newGenre;
-										 }
-									 ))
-			                       - 1;
+				 const auto genres = ok ? static_cast<size_t>(std::ranges::count_if(
+											  m_data.genres,
+											  [](const Genre& genre) {
+												  return genre.newGenre;
+											  }
+										  )) - 1
+				                        : 0;
 				 return [this, genres, hasError = !ok](size_t) {
 					 if (m_badFolders.size() > 5)
 						 m_badFolders = QStringList(m_badFolders.begin(), std::next(m_badFolders.begin(), 5));
@@ -1267,7 +1153,7 @@ public:
 		auto parse = [this, archiveParser]() {
 			return UpdateDatabaseImpl(archiveParser);
 		};
-		(*m_executor)({ "Update collection", [&, parse] {
+		(*m_executor)({ "Update collection", [&, parse](auto&) {
 						   auto       foldersCount = TRY("update collection", parse);
 						   const auto genres       = static_cast<size_t>(std::ranges::count_if(
 														 m_data.genres,
@@ -1413,9 +1299,9 @@ private:
 		Timer t("work");
 
 		const auto& dbFileName       = m_ini(DB_PATH);
-		const auto  connectionString = QString("path=%1").arg(dbFileName).toStdString();
+		const auto  connectionString = std::format(R"(path="{}")", dbFileName);
 
-		m_db = Create(DB::Factory::Impl::Sqlite, connectionString);
+		m_db = DB::Factory::Create<DB::IDatabaseWritable>(DB::IFactory::Impl::Sqlite, connectionString);
 		m_db->CreateQuery("PRAGMA synchronous = OFF;")->Execute();
 
 		ExecuteScript(*m_db, "create database", m_ini(DB_CREATE_SCRIPT, DEFAULT_DB_CREATE_SCRIPT));
@@ -1584,13 +1470,11 @@ private:
 		const auto newInpxFolders = GetNewInpxFolders();
 		for (const auto& inpxPath : GetInpxFilesInFolder(m_ini))
 		{
-			const auto it = newInpxFolders.find(QFileInfo(inpxPath).fileName());
+			const auto it = newInpxFolders.find(inpxPath.endsWith(BASE64) ? MEMORY : QFileInfo(inpxPath).fileName());
 			if (it == newInpxFolders.end())
 				continue;
 
-			const auto zip = TRY(QString("open %1").arg(inpxPath), [&] {
-				return std::make_unique<Zip>(inpxPath);
-			});
+			const auto [zip, _] = CreateInpxArchive(inpxPath);
 			if (!zip)
 				continue;
 
@@ -1636,9 +1520,9 @@ private:
 	size_t UpdateDatabaseImpl(ArchiveParser archiveParser)
 	{
 		const auto& dbFileName       = m_ini(DB_PATH);
-		const auto  connectionString = QString("path=%1").arg(dbFileName).toStdString();
+		const auto  connectionString = std::format(R"(path="{}")", dbFileName);
 
-		m_db = Create(DB::Factory::Impl::Sqlite, connectionString);
+		m_db = DB::Factory::Create<DB::IDatabaseWritable>(DB::IFactory::Impl::Sqlite, connectionString);
 
 		const auto [oldData, oldGenresIndex] = ReadData(m_ini(GENRES_PATH, DEFAULT_GENRES));
 
@@ -1701,19 +1585,10 @@ private:
 		for (const auto& inpxPath : GetInpxFilesInFolder(m_ini))
 		{
 			PLOGI << QString("parsing %1 started").arg(inpxPath);
-			const auto inpxContent = ExtractInpxFileNames(inpxPath);
-
-			const auto zip = [&] {
-				if (!QFile::exists(inpxPath))
-					return std::unique_ptr<Zip> {};
-
-				return TRY(QString("open %1").arg(inpxPath), [&] {
-					return std::make_unique<Zip>(inpxPath);
-				});
-			}();
-
+			const auto inpxContent      = ExtractInpxFileNames(inpxPath);
+			const auto [zip, zipStream] = CreateInpxArchive(inpxPath);
 			if (zip)
-				ParseInpxFiles(inpxPath, zip.get(), inpxContent.inpx);
+				ParseInpxFiles(zipStream ? MEMORY : inpxPath, zip.get(), inpxContent.inpx);
 
 			PLOGI << QString("parsing %1 finished").arg(inpxPath);
 		}
@@ -1736,6 +1611,9 @@ private:
 
 	void CollectReviews()
 	{
+		if (!m_ini.Exists(ADDITIONAL_FOLDER))
+			return;
+
 		PLOGI << "Collect reviews";
 
 		for (QDirIterator it(m_ini(ADDITIONAL_FOLDER) + "/" + REVIEWS_FOLDER, { "*.7z" }, QDir::Files); it.hasNext();)
@@ -1754,8 +1632,11 @@ private:
 		}
 	}
 
-	QString GetExistingsFilePathFromAdditionalFolder(const QString& fileName) const
+	QString GetExistingFilePathFromAdditionalFolder(const QString& fileName) const
 	{
+		if (!m_ini.Exists(ADDITIONAL_FOLDER))
+			return {};
+
 		const QDir additionalFolder(m_ini(ADDITIONAL_FOLDER));
 		const auto fileNames = additionalFolder.entryList({ QString("%1.*").arg(QFileInfo(fileName).completeBaseName()) }, QDir::Files);
 		if (fileNames.isEmpty())
@@ -1770,7 +1651,7 @@ private:
 
 	void CollectCompilations() const
 	{
-		const auto fileName = GetExistingsFilePathFromAdditionalFolder(COMPILATIONS);
+		const auto fileName = GetExistingFilePathFromAdditionalFolder(COMPILATIONS);
 		if (fileName.isEmpty())
 			return;
 
@@ -1893,7 +1774,7 @@ where b.FileName = ? and b.Ext = ?)");
 		if (!(m_mode & CreateCollectionMode::LoadAnnotations))
 			return;
 
-		const auto fileName = GetExistingsFilePathFromAdditionalFolder(ANNOTATIONS);
+		const auto fileName = GetExistingFilePathFromAdditionalFolder(ANNOTATIONS);
 		if (fileName.isEmpty())
 			return;
 
@@ -2044,9 +1925,7 @@ where b.FileName = ? and b.Ext = ?)");
 
 	void GetFieldList(const Zip* zip = nullptr)
 	{
-		const auto fieldList = [&]() -> QString {
-			return zip && zip->GetFileNameList().contains(STRUCTURE_INFO) ? QString::fromUtf8(zip->Read(STRUCTURE_INFO)->GetStream().readAll()).simplified() : QString(INP_FIELDS_DESCRIPTION_DEFAULT);
-		}();
+		const auto fieldList = GetFieldListImpl(zip);
 
 		const std::unordered_map<QString, BookBufFieldGetter> bookBufMapping {
 #define BOOK_BUF_FIELD_ITEM(NAME) { QString(#NAME), &Get##NAME },
@@ -2082,7 +1961,7 @@ where b.FileName = ? and b.Ext = ?)");
 			return file.toLower();
 		});
 
-		const auto defaultArchiveType = m_data.bookFolders.empty() ? QString {} : QFileInfo(m_data.bookFolders.cbegin()->first.toString()).suffix();
+		const auto defaultArchiveType = m_data.bookFolders.empty() ? QString { "zip" } : QFileInfo(m_data.bookFolders.cbegin()->first.toString()).suffix();
 
 		folder = suitableFiles.isEmpty() ? folderInfo.completeBaseName() + "." + m_ini(DEFAULT_ARCHIVE_TYPE, defaultArchiveType) : suitableFiles.front();
 
@@ -2104,7 +1983,7 @@ where b.FileName = ? and b.Ext = ?)");
 		if (const auto it = m_foldersContent.find(folder); it != m_foldersContent.end())
 			return it->second;
 
-		const auto it = m_foldersContent.try_emplace(folder.toString(), std::unordered_map<QString, std::pair<size_t, int>, WStringHash, WStringEqualTo> {}).first;
+		const auto it = m_foldersContent.try_emplace(folder.toString(), Util::QtStringMap<QString, std::pair<size_t, int>, Qt::CaseInsensitive> {}).first;
 
 		auto& fileList = it->second;
 
@@ -2112,18 +1991,20 @@ where b.FileName = ? and b.Ext = ?)");
 		if (!archiveFileInfo.exists())
 			return fileList;
 
-		try
-		{
-			Zip archiveFile(archiveFileInfo.filePath());
-			std::ranges::transform(archiveFile.GetFileNameList(), std::inserter(fileList, fileList.end()), [&](const auto& item) {
-				return std::make_pair(item, std::make_pair(archiveFile.GetFileSize(item), 0));
-			});
-		}
-		catch (...)
+		const auto archivePath = archiveFileInfo.filePath();
+		const auto zip         = TRY(QString("open %1").arg(archivePath), [&]() -> std::unique_ptr<Zip> {
+			return std::make_unique<Zip>(archivePath);
+		});
+
+		if (!zip)
 		{
 			m_badFolders << archiveFileInfo.fileName();
-			throw;
+			return fileList;
 		}
+
+		std::ranges::transform(zip->GetFileNameList(), std::inserter(fileList, fileList.end()), [&](const auto& item) {
+			return std::make_pair(item, std::make_pair(zip->GetFileSize(item), 0));
+		});
 
 		return fileList;
 	}
@@ -2366,23 +2247,23 @@ where b.FileName = ? and b.Ext = ?)");
 	}
 
 private:
-	const Ini                      m_ini;
-	const CreateCollectionMode     m_mode;
-	const Callback                 m_callback;
-	std::shared_ptr<DB::IDatabase> m_db;
-	std::unique_ptr<IExecutor>     m_executor;
+	const Ini                              m_ini;
+	const CreateCollectionMode             m_mode;
+	const Callback                         m_callback;
+	std::shared_ptr<DB::IDatabaseWritable> m_db;
+	std::unique_ptr<IExecutor>             m_executor;
 
-	std::list<QString>                                                                                                                         m_rawData;
-	Data                                                                                                                                       m_data;
-	Dictionary                                                                                                                                 m_genresIndex;
-	std::atomic_uint64_t                                                                                                                       m_parsedN { 0 };
-	std::vector<QString>                                                                                                                       m_unknownGenres;
-	size_t                                                                                                                                     m_unknownGenreId { 0 };
-	std::unordered_set<size_t>                                                                                                                 m_newUpdates;
-	std::unordered_map<std::pair<size_t, QString>, size_t, PairHash<size_t, QString>>                                                          m_uniqueFiles;
-	std::unordered_map<QString, std::unordered_map<QString, std::pair<size_t, int>, WStringHash, WStringEqualTo>, WStringHash, WStringEqualTo> m_foldersContent;
-	bool                                                                                                                                       m_oldDataUpdateFound { false };
-	QStringList                                                                                                                                m_badFolders;
+	std::list<QString>                                                                                                       m_rawData;
+	Data                                                                                                                     m_data;
+	Dictionary                                                                                                               m_genresIndex;
+	std::atomic_uint64_t                                                                                                     m_parsedN { 0 };
+	std::vector<QString>                                                                                                     m_unknownGenres;
+	size_t                                                                                                                   m_unknownGenreId { 0 };
+	std::unordered_set<size_t>                                                                                               m_newUpdates;
+	std::unordered_map<std::pair<size_t, QString>, size_t, PairHash<size_t, QString>>                                        m_uniqueFiles;
+	Util::QtStringMap<QString, Util::QtStringMap<QString, std::pair<size_t, int>, Qt::CaseInsensitive>, Qt::CaseInsensitive> m_foldersContent;
+	bool                                                                                                                     m_oldDataUpdateFound { false };
+	QStringList                                                                                                              m_badFolders;
 
 	BookBufMapping m_bookBufMapping;
 

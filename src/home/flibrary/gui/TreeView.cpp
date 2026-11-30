@@ -17,6 +17,7 @@
 #include "fnd/FindPair.h"
 #include "fnd/IsOneOf.h"
 #include "fnd/ScopedCall.h"
+#include "fnd/UiTimer.h"
 #include "fnd/algorithm.h"
 #include "fnd/linear.h"
 
@@ -34,7 +35,6 @@
 #include "gutil/util.h"
 #include "inpx/InpxConstant.h"
 #include "platform/FileUtil.h"
-#include "settings/UiTimer.h"
 #include "util/ColorUtil.h"
 #include "util/ObjectsConnector.h"
 #include "util/language.h"
@@ -107,12 +107,12 @@ public:
 		m_sort.clear();
 
 		std::multimap<int, std::pair<QString, Qt::SortOrder>> buffer;
-		SettingsGroup                                         guard(settings, SORT_KEY);
-		std::ranges::transform(settings.GetGroups(), std::inserter(buffer, buffer.end()), [&](const QString& columnName) {
+		const auto                                            guard = settings.CreateGroupSettings(SORT_KEY);
+		std::ranges::transform(guard->GetGroups(), std::inserter(buffer, buffer.end()), [&](const QString& columnName) {
 			const auto key = QString("%1/%2").arg(columnName, "%1");
 			return std::make_pair(
-				settings.Get(key.arg(SORT_INDEX_KEY), std::numeric_limits<int>::max()),
-				std::make_pair(columnName, static_cast<Qt::SortOrder>(settings.Get(key.arg(SORT_ORDER_KEY), Qt::SortOrder::AscendingOrder)))
+				guard->Get(key.arg(SORT_INDEX_KEY), std::numeric_limits<int>::max()),
+				std::make_pair(columnName, static_cast<Qt::SortOrder>(guard->Get(key.arg(SORT_ORDER_KEY), Qt::SortOrder::AscendingOrder)))
 			);
 		});
 
@@ -447,7 +447,7 @@ class TreeView::Impl final
 public:
 	Impl(
 		TreeView&                                  self,
-		const IDatabaseUser&                       databaseUser,
+		const IDatabaseProvider&                   databaseProvider,
 		std::shared_ptr<const ICollectionProvider> collectionProvider,
 		std::shared_ptr<const IDataItemFactory>    dataItemFactory,
 		std::shared_ptr<ISettings>                 settings,
@@ -470,19 +470,13 @@ public:
 		, m_scrollBarController { std::move(scrollBarController) }
 		, m_navigationUndoRedo { std::move(navigationUndoRedo) }
 		, m_delegate { std::shared_ptr<ITreeViewDelegate>() }
-		, m_hiddenColumns { databaseUser.GetSetting(IDatabaseUser::Key::DisabledBookFields).toString().split(LIST_SEPARATOR, Qt::SkipEmptyParts) }
+		, m_hiddenColumns { m_collectionProvider->ActiveCollectionExists() ? databaseProvider.GetSetting(IDatabaseProvider::Key::DisabledBookFields).toString().split(LIST_SEPARATOR, Qt::SkipEmptyParts)
+		                                                                   : QStringList {} }
 	{
 		Setup();
 	}
 
-	~Impl() override
-	{
-		m_filterProvider->UnregisterObserver(this);
-		m_controller->UnregisterObserver(this);
-		m_delegate->UnregisterObserver(this);
-		if (m_menuCustomizerObserved)
-			m_menuCustomizer->UnregisterObserver(this);
-	}
+	~Impl() override = default;
 
 	void SetNavigationModeName(QString navigationModeName)
 	{
@@ -547,7 +541,7 @@ public:
 		m_ui.searchFilterBarLayout->insertWidget(1, widget);
 	}
 
-	void ResizeEvent(const QResizeEvent* event)
+	void ResizeEvent(const QResizeEvent* event) const
 	{
 		auto size = m_ui.value->height();
 		m_ui.btnMode->setFixedSize(size, size);
@@ -561,7 +555,7 @@ public:
 
 		emit m_self.ValueGeometryChanged(Util::GetGlobalGeometry(*m_ui.value));
 
-		if (m_recentMode.isEmpty() || m_navigationModeName.isEmpty())
+		if (m_recentMode.isEmpty() || m_navigationModeName.isEmpty() || std::abs(event->size().width() - event->oldSize().width()) > 3 * QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent))
 			return;
 
 		CheckHeaderViewWidth(*event);
@@ -797,7 +791,8 @@ private:
 			}
 
 			static constexpr NavigationMode extendedSelectionModes[] {
-				NavigationMode::Authors, NavigationMode::Series, NavigationMode::Genres, NavigationMode::Keywords, NavigationMode::Languages, NavigationMode::Groups, NavigationMode::Search,
+				NavigationMode::Authors,   NavigationMode::Series, NavigationMode::Genres,    NavigationMode::Keywords,
+				NavigationMode::Languages, NavigationMode::Groups, NavigationMode::Favorites, NavigationMode::Search,
 			};
 			m_ui.treeView->setSelectionMode(
 				std::ranges::any_of(
@@ -896,13 +891,13 @@ private:
 									  return item.column() == 0;
 								  })
 			                    | std::ranges::to<QModelIndexList>();
-			if (selected.isEmpty() || selected.front().data(Role::Type).value<ItemType>() != ItemType::Books)
+			if (selected.isEmpty() || selected.front().data(Role::Type).template value<ItemType>() != ItemType::Books)
 				return false;
 
 			if (const auto* mimeData = QGuiApplication::clipboard()->mimeData(); mimeData && mimeData->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE) && selected.size() == 1)
 				return true;
 
-			return selected.size() == 2 && selected.back().data(Role::Type).value<ItemType>() == ItemType::Books;
+			return selected.size() == 2 && selected.back().data(Role::Type).template value<ItemType>() == ItemType::Books;
 		};
 
 		const auto currentIndex = m_ui.treeView->currentIndex();
@@ -1064,6 +1059,8 @@ private:
 	void Setup()
 	{
 		m_ui.setupUi(&m_self);
+		if (!m_collectionProvider->ActiveCollectionExists())
+			return;
 
 		m_ui.treeView->Init(std::shared_ptr<ISettings> { m_settings });
 		m_itemViewToolTipper->SetScrollArea(m_ui.treeView);
@@ -1174,7 +1171,6 @@ private:
 		m_ui.btnMode->setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }");
 
 		QTimer::singleShot(0, &m_self, [this] {
-			m_menuCustomizerObserved = true;
 			m_menuCustomizer->RegisterObserver(this);
 			m_menuCustomizer->Add(m_controller->TrContext(), *m_ui.btnMode, Tr(IsNavigation() ? NAVIGATION_VIEW_MODE : BOOK_VIEW_MODE));
 			if (const auto* action = GetCurrentModeAction())
@@ -1254,15 +1250,15 @@ private:
 
 		const auto* header           = m_ui.treeView->header();
 		const auto* model            = header->model();
-		const auto  saveHeaderLayout = [&] {
+		const auto  saveHeaderLayout = [&](ISettings& settings) {
 			for (int i = 0, sz = header->count(); i < sz; ++i)
 			{
 				if (header->isSectionHidden(i))
 					continue;
 
 				const auto name = model->headerData(i, Qt::Horizontal, Role::HeaderName).toString();
-				m_settings->Set(QString(COLUMN_WIDTH_LOCAL_KEY).arg(name), header->sectionSize(i));
-				m_settings->Set(QString(COLUMN_INDEX_LOCAL_KEY).arg(name), header->visualIndex(i));
+				settings.Set(QString(COLUMN_WIDTH_LOCAL_KEY).arg(name), header->sectionSize(i));
+				settings.Set(QString(COLUMN_INDEX_LOCAL_KEY).arg(name), header->visualIndex(i));
 			}
 
 			m_booksHeaderView->Save(*m_settings);
@@ -1270,12 +1266,12 @@ private:
 
 		if (!m_settings->Get(COMMON_BOOKS_TABLE_COLUMN_SETTINGS, false))
 		{
-			SettingsGroup guard(*m_settings, GetColumnSettingsKey());
-			saveHeaderLayout();
+			const auto guard = m_settings->CreateGroupSettings(GetColumnSettingsKey());
+			saveHeaderLayout(*guard);
 		}
 		{
-			SettingsGroup guard(*m_settings, GetColumnSettingsKey(nullptr, LAST));
-			saveHeaderLayout();
+			const auto guard = m_settings->CreateGroupSettings(GetColumnSettingsKey(nullptr, LAST));
+			saveHeaderLayout(*guard);
 		}
 
 		m_ui.treeView->model()->setData({}, m_booksHeaderView->logicalIndex(0), Role::CheckableColumn);
@@ -1321,8 +1317,8 @@ private:
 		});
 
 		bool       needDataCollect = true;
-		const auto collectData     = [&] {
-			const auto columns = m_settings->GetGroups();
+		const auto collectData     = [&](const ISettings& settings) {
+			const auto columns = settings.GetGroups();
 			needDataCollect    = columns.isEmpty();
 			for (const auto& columnName : columns)
 			{
@@ -1334,9 +1330,9 @@ private:
 				assert(logicalIndex < static_cast<int>(columnInfoList.size()));
 
 				auto& columnInfo  = columnInfoList[logicalIndex];
-				columnInfo.index  = m_settings->Get(QString(COLUMN_INDEX_LOCAL_KEY).arg(columnName), std::numeric_limits<int>::max());
-				columnInfo.width  = m_settings->Get(QString(COLUMN_WIDTH_LOCAL_KEY).arg(columnName), header->minimumSectionSize());
-				columnInfo.hidden = m_hiddenColumns.contains(columnName, Qt::CaseInsensitive) || m_settings->Get(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(columnName), false);
+				columnInfo.index  = settings.Get(QString(COLUMN_INDEX_LOCAL_KEY).arg(columnName), std::numeric_limits<int>::max());
+				columnInfo.width  = settings.Get(QString(COLUMN_WIDTH_LOCAL_KEY).arg(columnName), header->minimumSectionSize());
+				columnInfo.hidden = m_hiddenColumns.contains(columnName, Qt::CaseInsensitive) || settings.Get(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(columnName), false);
 			}
 
 			m_booksHeaderView->Load(*m_settings);
@@ -1344,13 +1340,13 @@ private:
 
 		if (!m_settings->Get(COMMON_BOOKS_TABLE_COLUMN_SETTINGS, false))
 		{
-			SettingsGroup guard(*m_settings, GetColumnSettingsKey());
-			collectData();
+			const auto guard = m_settings->CreateGroupSettings(GetColumnSettingsKey());
+			collectData(*guard);
 		}
 		if (needDataCollect)
 		{
-			SettingsGroup guard(*m_settings, GetColumnSettingsKey(nullptr, LAST));
-			collectData();
+			const auto guard = m_settings->CreateGroupSettings(GetColumnSettingsKey(nullptr, LAST));
+			collectData(*guard);
 		}
 
 		if (needDataCollect)
@@ -1397,15 +1393,17 @@ private:
 	{
 		const auto diff   = m_ui.treeView->width() - m_ui.treeView->viewport()->width();
 		auto&      header = *m_ui.treeView->header();
-		if (const auto length = header.length() + diff; std::abs(length - event.oldSize().width()) < 3 * QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent))
-		{
-			if (const auto offset = event.size().width() - length)
-			{
-				QSignalBlocker block(&header);
-				header.resizeSection(0, m_ui.treeView->header()->sectionSize(0) + offset);
-				m_saveHeaderLayoutTimer->start();
-			}
-		}
+		const auto length = header.length() + diff;
+		if (std::abs(length - event.oldSize().width()) > 3 * QApplication::style()->pixelMetric(QStyle::PM_ScrollBarExtent))
+			return;
+
+		const auto offset = event.size().width() - length;
+		if (offset == 0)
+			return;
+
+		QSignalBlocker block(&header);
+		header.resizeSection(0, m_ui.treeView->header()->sectionSize(0) + offset);
+		m_saveHeaderLayoutTimer->start();
 	}
 
 	void OnHeaderSectionsVisibleChanged() const
@@ -1459,14 +1457,8 @@ private:
 				header->resizeSection(0, header->sectionSize(0) - header->sectionSize(logicalIndex));
 
 			if (!m_settings->Get(COMMON_BOOKS_TABLE_COLUMN_SETTINGS, false))
-			{
-				SettingsGroup guard(*m_settings, GetColumnSettingsKey());
-				m_settings->Set(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(name), !checked);
-			}
-			{
-				SettingsGroup guard(*m_settings, GetColumnSettingsKey(nullptr, LAST));
-				m_settings->Set(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(name), !checked);
-			}
+				m_settings->CreateGroupSettings(GetColumnSettingsKey())->Set(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(name), !checked);
+			m_settings->CreateGroupSettings(GetColumnSettingsKey(nullptr, LAST))->Set(QString(COLUMN_HIDDEN_LOCAL_KEY).arg(name), !checked);
 
 			OnHeaderSectionsVisibleChanged();
 
@@ -1568,7 +1560,14 @@ private:
 		if (it == std::end(actions))
 			return false;
 
-		(*it)->trigger();
+		auto& action = **it;
+		if (&action == m_modeMenu->defaultAction())
+			return true;
+
+		if (!action.isEnabled())
+			action.setEnabled(true);
+		action.trigger();
+
 		return true;
 	}
 
@@ -1642,7 +1641,6 @@ private:
 	IDataItem::Flags                                              m_navigationItemFlags { IDataItem::Flags::None };
 	const ArchiveSorter                                           m_archiveSorter;
 	const QStringList                                             m_hiddenColumns;
-	bool                                                          m_menuCustomizerObserved { false };
 	std::unique_ptr<QTimer>                                       m_countChangedTimer { Util::CreateUiTimer([this] {
 		if (!m_self.isVisible())
 			return emit m_self.CounterChanged(-1);
@@ -1656,22 +1654,22 @@ private:
 };
 
 TreeView::TreeView(
-	const std::shared_ptr<const IDatabaseUser>& databaseUser,
-	std::shared_ptr<const ICollectionProvider>  collectionProvider,
-	std::shared_ptr<const IDataItemFactory>     dataItemFactory,
-	std::shared_ptr<ISettings>                  settings,
-	std::shared_ptr<IUiFactory>                 uiFactory,
-	std::shared_ptr<IFilterProvider>            filterProvider,
-	std::shared_ptr<IMenuCustomizer>            menuCustomizer,
-	std::shared_ptr<Util::ItemViewToolTipper>   itemViewToolTipper,
-	std::shared_ptr<Util::ScrollBarController>  scrollBarController,
-	std::shared_ptr<INavigationUndoRedo>        navigationUndoRedo,
-	QWidget*                                    parent
+	const std::shared_ptr<const IDatabaseProvider>& databaseProvider,
+	std::shared_ptr<const ICollectionProvider>      collectionProvider,
+	std::shared_ptr<const IDataItemFactory>         dataItemFactory,
+	std::shared_ptr<ISettings>                      settings,
+	std::shared_ptr<IUiFactory>                     uiFactory,
+	std::shared_ptr<IFilterProvider>                filterProvider,
+	std::shared_ptr<IMenuCustomizer>                menuCustomizer,
+	std::shared_ptr<Util::ItemViewToolTipper>       itemViewToolTipper,
+	std::shared_ptr<Util::ScrollBarController>      scrollBarController,
+	std::shared_ptr<INavigationUndoRedo>            navigationUndoRedo,
+	QWidget*                                        parent
 )
 	: QWidget(parent)
 	, m_impl(
 		  *this,
-		  *databaseUser,
+		  *databaseProvider,
 		  std::move(collectionProvider),
 		  std::move(dataItemFactory),
 		  std::move(settings),

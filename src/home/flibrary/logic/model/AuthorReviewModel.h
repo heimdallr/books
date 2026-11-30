@@ -2,13 +2,12 @@
 
 #include <QSortFilterProxyModel>
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
 #include "interface/logic/ICollectionProvider.h"
-#include "interface/logic/IDatabaseUser.h"
-
-#include "settings/ISettings.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -20,7 +19,7 @@ public:
 	AuthorReviewModel(
 		const std::shared_ptr<const ISettings>&           settings,
 		const std::shared_ptr<const ICollectionProvider>& collectionProvider,
-		std::shared_ptr<const IDatabaseUser>              databaseUser,
+		std::shared_ptr<const IDatabaseProvider>          databaseProvider,
 		QObject*                                          parent = nullptr
 	);
 	~AuthorReviewModel() override;

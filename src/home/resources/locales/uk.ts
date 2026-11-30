@@ -1094,6 +1094,10 @@ Restart now?</source>
 <context>
     <name>FastFilterWidget</name>
     <message>
+        <source>Deselect all</source>
+        <translation>Скасувати виділення</translation>
+    </message>
+    <message>
         <source>Invert selection</source>
         <translation>Інвертувати виділення</translation>
     </message>
@@ -1113,12 +1117,12 @@ Restart now?</source>
 <context>
     <name>FilterModel</name>
     <message>
-        <source>Books filtered</source>
-        <translation>Книги відфільтровані</translation>
+        <source>Hide books</source>
+        <translation>Приховати книги</translation>
     </message>
     <message>
-        <source>Hidden</source>
-        <translation>Приховано</translation>
+        <source>Hide navigation</source>
+        <translation>Приховати навігацію</translation>
     </message>
     <message>
         <source>Title</source>
@@ -1393,6 +1397,10 @@ Restart now?</source>
     <message>
         <source>child_prose_romantic</source>
         <translation>Романтичне</translation>
+    </message>
+    <message>
+        <source>child_psychology</source>
+        <translation>Психологія для підлітків</translation>
     </message>
     <message>
         <source>child_sf</source>
@@ -1841,6 +1849,10 @@ Restart now?</source>
     <message>
         <source>literature_20</source>
         <translation>20-е століття</translation>
+    </message>
+    <message>
+        <source>llm_art</source>
+        <translation>Творчість нейромережі</translation>
     </message>
     <message>
         <source>love</source>
@@ -2742,11 +2754,11 @@ Try again?</source>
     <name>HomeCompa::Flibrary::FastFilterWidget</name>
     <message>
         <source>Deselect all</source>
-        <translation>Скасувати виділення</translation>
+        <translation type="vanished">Скасувати виділення</translation>
     </message>
     <message>
         <source>Select all</source>
-        <translation>Виділити все</translation>
+        <translation type="vanished">Виділити все</translation>
     </message>
 </context>
 <context>
@@ -5290,6 +5302,10 @@ Try again?</source>
 <context>
     <name>Navigation</name>
     <message>
+        <source>Add to favorites</source>
+        <translation>Додати до обраного</translation>
+    </message>
+    <message>
         <source>All</source>
         <translation>Усі</translation>
     </message>
@@ -5328,6 +5344,10 @@ Try again?</source>
     <message>
         <source>Create new search...</source>
         <translation>Новий пошук...</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Вибране</translation>
     </message>
     <message>
         <source>Filter books</source>
@@ -5376,6 +5396,10 @@ Try again?</source>
     <message>
         <source>Remove</source>
         <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Remove from favorites</source>
+        <translation>Видалити з обраного</translation>
     </message>
     <message>
         <source>Remove from group</source>

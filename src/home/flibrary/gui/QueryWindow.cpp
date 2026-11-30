@@ -26,11 +26,11 @@ class QueryWindow::Impl final
 	NON_COPY_MOVABLE(Impl)
 
 public:
-	Impl(QMainWindow* self, std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseUser> databaseUser)
+	Impl(QMainWindow* self, std::shared_ptr<ISettings> settings, std::shared_ptr<const IDatabaseProvider> databaseProvider)
 		: GeometryRestorable(*this, settings, "QueryWindow")
 		, GeometryRestorableObserver(*self)
 		, m_settings { std::move(settings) }
-		, m_databaseUser { std::move(databaseUser) }
+		, m_databaseProvider { std::move(databaseProvider) }
 	{
 		m_ui.setupUi(self);
 
@@ -73,7 +73,8 @@ public:
 private:
 	void StartTransaction()
 	{
-		m_transaction = m_databaseUser->Database()->CreateTransaction();
+		m_database    = m_databaseProvider->GetDatabaseWritable();
+		m_transaction = m_database->CreateTransaction();
 		SetEnabled();
 	}
 
@@ -81,6 +82,7 @@ private:
 	{
 		m_transaction->Commit();
 		m_transaction.reset();
+		m_database.reset();
 		SetEnabled();
 	}
 
@@ -88,6 +90,7 @@ private:
 	{
 		m_transaction->Rollback();
 		m_transaction.reset();
+		m_database.reset();
 		SetEnabled();
 	}
 
@@ -114,17 +117,16 @@ private:
 
 	void ExecuteQuery() const
 	{
-		m_databaseUser->Execute({ "Execute query", [this] {
-									 ExecuteQueryImpl();
-									 return [](size_t) {
-									 };
-								 } });
+		m_databaseProvider->Execute({ "Execute query", [this](DB::IDatabase& db) {
+										 ExecuteQueryImpl(db);
+										 return [](size_t) {
+										 };
+									 } });
 	}
 
-	void ExecuteQueryImpl() const
+	void ExecuteQueryImpl(DB::IDatabase& db) const
 	{
-		const auto db    = m_databaseUser->Database();
-		const auto query = db->CreateQuery(GetQueryText());
+		const auto query = db.CreateQuery(GetQueryText());
 		query->Execute();
 		{
 			QStringList names;
@@ -157,15 +159,16 @@ private:
 	}
 
 private:
-	Ui::QueryWindow                   m_ui {};
-	std::shared_ptr<ISettings>        m_settings;
-	std::shared_ptr<IDatabaseUser>    m_databaseUser;
-	std::shared_ptr<DB::ITransaction> m_transaction;
+	Ui::QueryWindow                          m_ui {};
+	std::shared_ptr<ISettings>               m_settings;
+	std::shared_ptr<const IDatabaseProvider> m_databaseProvider;
+	std::shared_ptr<DB::IDatabaseWritable>   m_database;
+	std::shared_ptr<DB::ITransaction>        m_transaction;
 };
 
-QueryWindow::QueryWindow(const std::shared_ptr<IParentWidgetProvider>& parentWidgetProvider, std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseUser> databaseUser, QWidget* parent)
+QueryWindow::QueryWindow(const std::shared_ptr<IParentWidgetProvider>& parentWidgetProvider, std::shared_ptr<ISettings> settings, std::shared_ptr<const IDatabaseProvider> databaseProvider, QWidget* parent)
 	: QMainWindow(parent ? parent : parentWidgetProvider->GetWidget())
-	, m_impl(this, std::move(settings), std::move(databaseUser))
+	, m_impl(this, std::move(settings), std::move(databaseProvider))
 {
 }
 

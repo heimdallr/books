@@ -7,7 +7,6 @@
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/ProductConstant.h"
-#include "interface/logic/IBookSearchController.h"
 
 #include "constants/books.h"
 #include "constants/searches.h"
@@ -41,13 +40,13 @@ private: // IRestorer
 		item.createdAt = attributes.GetAttribute(Constant::UserData::Books::CreatedAt).toString();
 	}
 
-	void Restore(DB::IDatabase& db) const override
+	void Restore(DB::IDatabaseWritable& db) const override
 	{
 		using namespace Constant::UserData;
 		const auto transaction = db.CreateTransaction();
 		transaction->CreateCommand("delete from Searches_User")->Execute();
 
-		for (const auto createSearchCommand = transaction->CreateCommand(Searches::CreateNewSearchCommandText); const auto& [origin, title, createdAt] : m_items)
+		for (const auto createSearchCommand = transaction->CreateCommand("insert into Searches_User(Origin, Title, CreatedAt) values(?, ?, ?)"); const auto& [origin, title, createdAt] : m_items)
 			createSearchCommand->Execute(GetStringParameter(origin), title, GetStringParameter(createdAt));
 
 		transaction->Commit();

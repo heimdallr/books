@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.14)
 
+option(ENABLE_COVERAGE "Enable coverage reporting" OFF)
+
 get_cmake_property(_variableNames VARIABLES)
 foreach(_variableName ${_variableNames})
     message(STATUS "${_variableName} = ${${_variableName}}")
@@ -39,7 +41,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 set(MAJOR_PRODUCT_VERSION 2)
 set(MINOR_PRODUCT_VERSION 7)
-set(PATCH_PRODUCT_VERSION 3)
+set(PATCH_PRODUCT_VERSION 4)
 file(READ ${CMAKE_CURRENT_LIST_DIR}/src/home/flibrary/version/build.h BUILD_PRODUCT_VERSION)
 string(REGEX MATCH "[0-9]+" BUILD_PRODUCT_VERSION ${BUILD_PRODUCT_VERSION})
 
@@ -58,15 +60,6 @@ if ("${CMAKE_BUILD_TYPE}" STREQUAL "")
 endif ()
 set(CMAKE_CONFIGURATION_TYPES ${CMAKE_BUILD_TYPE})
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
-
-if (NOT DEFINED 7zip_BIN_DIR)
-	if(${CMAKE_CXX_COMPILER_ID} STREQUAL GNU)
-		set(7zip_BIN_DIR "/usr/lib/7zip" CACHE STRING "Path to 7zip binaries (required)")
-	endif()
-endif()
-if ("${7zip_BIN_DIR}" STREQUAL "")
-	message(FATAL_ERROR "7zip_BIN_DIR is not set. Please provide a value using -D7zip_BIN_DIR='Path/to/7zip/binaries'")
-endif ()
 
 include(${BUILDSCRIPTS_ROOT}/cmake/conan.cmake)
 conan_install(
@@ -93,6 +86,16 @@ if(MSVC)
 		/wd4503	# decorated name length exceeded, name was truncated
 		/bigobj # number of sections exceeded object file format limit
 	)
+
+	if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+	    add_compile_options(/Od /Zi /Gy)
+    	add_link_options(/PROFILE /INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF)
+	    configure_file("${CMAKE_SOURCE_DIR}/.runsettings" "${CMAKE_BINARY_DIR}/.runsettings" COPYONLY)
+	endif()
+
+	if(QT_MAJOR_VERSION EQUAL 5)
+		add_compile_options("/FI${EXT_ROOT}/foundation/workaround/qt5_msvc2026_compat.h")
+	endif()
 else()
 	SET(CMAKE_SKIP_BUILD_RPATH FALSE)
 	SET(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
@@ -108,6 +111,11 @@ else()
 		-Wno-array-bounds
 		-fPIC		
 	)
+
+	if(ENABLE_COVERAGE)
+    	add_compile_options(--coverage -O0 -g)
+	    add_link_options(--coverage)
+	endif()
 endif()
 
 if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -118,7 +126,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_link_options("LINKER:--exclude-libs,ALL")
 endif()
 
-set(QtModules Core Gui Widgets Xml Network Svg Concurrent)
+set(QtModules Core Gui Widgets Network Svg Concurrent)
 if(QT6)
 	list(APPEND QtModules HttpServer WebSockets)
 endif()
@@ -164,29 +172,9 @@ endif()
 
 find_package(Qt${QT_MAJOR_VERSION} REQUIRED COMPONENTS ${QtModules})
 
-set(BIT7Z_AUTO_FORMAT ON CACHE BOOL "enable auto format support" FORCE)
-set(BIT7Z_USE_NATIVE_STRING ON CACHE BOOL "enable native string" FORCE)
-set(BIT7Z_USE_STD_BYTE ON CACHE BOOL "enable std::byte" FORCE)
-set(BIT7Z_CUSTOM_7ZIP_PATH "${EXT_ROOT}/zip/7z/7-zip" CACHE PATH "")
-if(APPLE)
-	set(BIT7Z_USE_LEGACY_IUNKNOWN ON CACHE BOOL "enable p7zip-compatible IUnknown" FORCE)
-endif()
-add_subdirectory(${EXT_ROOT}/zip/7z/bit7z)
-add_subdirectory(${EXT_ROOT}/libmobi)
-if(MSVC)
-	get_target_property(BIT7Z_LIBRARY_TARGET bit7z ALIASED_TARGET)
-	if(NOT BIT7Z_LIBRARY_TARGET)
-		set(BIT7Z_LIBRARY_TARGET bit7z)
-	endif()
-	set_property(TARGET ${BIT7Z_LIBRARY_TARGET} PROPERTY FOLDER ThirdParty)
-	set_property(TARGET mobi PROPERTY FOLDER ThirdParty)
-	set_target_properties(mobi PROPERTIES COMPILE_OPTIONS /W0)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-	target_compile_options(mobi PRIVATE "$<$<COMPILE_LANGUAGE:C>:-Wno-stringop-overread>")
-endif()
-
 find_package(plog REQUIRED)
 find_package(Boost REQUIRED)
+find_package(GTest REQUIRED)
 find_package(XercesC REQUIRED)
 find_package(ICU REQUIRED COMPONENTS uc i18n io)
 find_package(libjxl REQUIRED)
@@ -195,7 +183,6 @@ find_package(SQLite3 REQUIRED)
 find_package(djvulibre REQUIRED)
 find_package(poppler REQUIRED)
 find_package(poppler-data REQUIRED)
-find_package(libxml2 REQUIRED)
 find_package(ZLIB REQUIRED)
 
 include(${BUILDSCRIPTS_ROOT}/cmake/target.cmake)
@@ -223,9 +210,7 @@ include(${FOUNDATION_ROOT}/djvu/djvu.cmake)
 include(${FOUNDATION_ROOT}/pdf/pdf.cmake)
 include(${FOUNDATION_ROOT}/platform/platform.cmake)
 include(${FOUNDATION_ROOT}/platformgui/platformgui.cmake)
-include(${FOUNDATION_ROOT}/settings/settings.cmake)
 
-file(WRITE "${CMAKE_BINARY_DIR}/var/7z" "${7zip_BIN_DIR}/")
 file(WRITE "${CMAKE_BINARY_DIR}/var/version" ${PRODUCT_VERSION})
 file(WRITE "${CMAKE_BINARY_DIR}/var/uid" ${PRODUCT_UID})
 set(OS_NAME ${CMAKE_HOST_SYSTEM_NAME})
@@ -256,7 +241,14 @@ if ("${QT_MAJOR_VERSION}" STREQUAL "6")
 	add_subdirectory("${EXT_ROOT}/ReactApp")
 endif()
 
+enable_testing()
+
 if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+	file(WRITE "${CMAKE_BINARY_DIR}/bin/qt.conf" 
+    	"[Paths]\n"
+	    "Prefix = ${QT_INSTALL_DIR}\n"
+    	"Plugins = plugins\n"
+	)
 	return()
 endif()
 

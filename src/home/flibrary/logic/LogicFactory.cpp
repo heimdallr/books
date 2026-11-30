@@ -3,6 +3,7 @@
 #include <QTemporaryDir>
 
 #include "fnd/FindPair.h"
+#include "fnd/Settings.h"
 
 #include "interface/constants/Enums.h"
 #include "interface/constants/Localization.h"
@@ -22,7 +23,6 @@
 #include "extract/BooksExtractor.h"
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
-#include "settings/Settings.h"
 #include "shared/BooksContextMenuProvider.h"
 #include "shared/ZipProgressCallback.h"
 #include "util/translit.h"
@@ -111,10 +111,10 @@ private:
 };
 
 constexpr auto EXPORT_TRANSLITERATE_MODE_KEY = "Preferences/Export/TransliterationMode";
-#define TRANSLITERATE_MODE_ITEMS_X_MACRO                                                                                                                                                                       \
-	TRANSLITERATE_MODE_ITEM(None)                                                                                                                                                                              \
-	TRANSLITERATE_MODE_ITEM(FileNameOnly)                                                                                                                                                                      \
-	TRANSLITERATE_MODE_ITEM(AllExceptUserPath)                                                                                                                                                                 \
+#define TRANSLITERATE_MODE_ITEMS_X_MACRO        \
+	TRANSLITERATE_MODE_ITEM(None)               \
+	TRANSLITERATE_MODE_ITEM(FileNameOnly)       \
+	TRANSLITERATE_MODE_ITEM(AllExceptUserPath)  \
 	TRANSLITERATE_MODE_ITEM(All)
 
 class FilledTemplateConverterNone final : public IFillTemplateConverter
@@ -163,11 +163,6 @@ public:
 	}
 
 private: // IFilledTemplateConverter
-	bool IsValid() const noexcept override
-	{
-		return true;
-	}
-
 	void Fill(DB::IDatabase& db, const QString& outputFileTemplate, Util::ExtractedBook& book, const QString& dstFolder) const override
 	{
 		book.dstFileName = outputFileTemplate;
@@ -190,11 +185,6 @@ public:
 	}
 
 private: // IFilledTemplateConverter
-	bool IsValid() const noexcept override
-	{
-		return true;
-	}
-
 	void Fill(DB::IDatabase& db, const QString& outputFileTemplate, Util::ExtractedBook& book, const QString& dstFolder) const override
 	{
 		static constexpr auto* userDestinationFolder = IScriptController::s_commandMacros[static_cast<size_t>(IScriptController::Macro::UserDestinationFolder)].second;
@@ -216,11 +206,6 @@ public:
 	}
 
 private: // IFilledTemplateConverter
-	bool IsValid() const noexcept override
-	{
-		return true;
-	}
-
 	void Fill(DB::IDatabase& db, const QString& outputFileTemplate, Util::ExtractedBook& book, const QString& dstFolder) const override
 	{
 		book.dstFileName = outputFileTemplate;
@@ -267,20 +252,9 @@ struct LogicFactory::Impl final
 		if (!genreParents.empty())
 			return;
 
-		const auto databaseUser = container.resolve<IDatabaseUser>();
-		const auto db           = databaseUser->CheckDatabase();
-		const auto genres       = Genre::Load(*db);
-
-		const auto process = [this](const std::vector<Genre>& children, const auto& f) -> void {
-			for (const auto& genre : children)
-			{
-				assert(genre.parent);
-				genreParents.try_emplace(genre.name, genre.parent->name);
-				f(genre.children, f);
-			}
-		};
-
-		process(genres.children, process);
+		const auto databaseProvider = container.resolve<IDatabaseProvider>();
+		const auto db               = databaseProvider->GetDatabase();
+		genreParents                = Genre::CreateGenreParentsMap(*db);
 	}
 };
 
@@ -297,6 +271,7 @@ LogicFactory::~LogicFactory()
 
 std::shared_ptr<ITreeViewController> LogicFactory::GetTreeViewController(const ItemType type) const
 {
+	assert(static_cast<size_t>(type) < std::size(m_impl->controllers));
 	auto& controller = m_impl->controllers[static_cast<size_t>(type)];
 	if (!controller)
 	{
@@ -459,7 +434,7 @@ Util::ExtractedBook LogicFactory::GetCurrentExtractedBook() const
 void LogicFactory::FindBook(const NavigationMode navigationMode, const QString& navigationId, const long long bookId) const
 {
 	const auto  settings   = m_impl->container.resolve<ISettings>();
-	const auto& collection = m_impl->container.resolve<ICollectionProvider>()->GetActiveCollection();
+	const auto& collection = m_impl->container.resolve<const ICollectionProvider>()->GetActiveCollection();
 
 	if (bookId > 0)
 		settings->Set(QString(Constant::Settings::RECENT_NAVIGATION_ID_KEY).arg(collection.id, Loc::Books, ""), bookId);

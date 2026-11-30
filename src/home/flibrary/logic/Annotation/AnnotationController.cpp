@@ -12,6 +12,7 @@
 #include "fnd/EnumBitmask.h"
 #include "fnd/FindPair.h"
 #include "fnd/IsOneOf.h"
+#include "fnd/UiTimer.h"
 #include "fnd/observable.h"
 
 #include "database/interface/IDatabase.h"
@@ -26,7 +27,6 @@
 
 #include "data/DataItem.h"
 #include "database/DatabaseUtil.h"
-#include "settings/UiTimer.h"
 #include "util/StrUtil.h"
 #include "util/language.h"
 
@@ -314,14 +314,14 @@ public:
 		std::shared_ptr<const ISettings>             settings,
 		std::shared_ptr<const ICollectionProvider>   collectionProvider,
 		std::shared_ptr<const IJokeRequesterFactory> jokeRequesterFactory,
-		std::shared_ptr<const IDatabaseUser>         databaseUser,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
 		std::shared_ptr<IFilterProvider>             filterProvider
 	)
 		: m_logicFactory { logicFactory }
 		, m_settings { std::move(settings) }
 		, m_collectionProvider { std::move(collectionProvider) }
 		, m_jokeRequesterFactory { std::move(jokeRequesterFactory) }
-		, m_databaseUser { std::move(databaseUser) }
+		, m_databaseProvider { std::move(databaseProvider) }
 		, m_filterProvider { std::move(filterProvider) }
 		, m_executor { logicFactory->GetExecutor() }
 		, m_jokeRequesterClientImpl(JokeRequesterClientImpl::Create(*this))
@@ -334,10 +334,7 @@ public:
 		m_filterProvider->RegisterObserver(this);
 	}
 
-	~Impl() override
-	{
-		m_filterProvider->UnregisterObserver(this);
-	}
+	~Impl() override = default;
 
 public:
 	void SetNavigationMode(const NavigationMode navigationMode) noexcept
@@ -563,14 +560,13 @@ private:
 	void ExtractInfo()
 	{
 		m_ready = Ready::None;
-		auto db = m_databaseUser->Database();
-		if (!db || m_currentBookId.isEmpty())
+		if (m_currentBookId.isEmpty())
 			return;
 
-		m_databaseUser->Execute(
+		m_databaseProvider->Execute(
 			{ "Get database book info",
-			  [&, db = std::move(db), id = m_currentBookId.toLongLong()] {
-				  return [this, book = CreateBook(*db, id)](size_t) mutable {
+			  [&, id = m_currentBookId.toLongLong()](DB::IDatabase& db) {
+				  return [this, book = CreateBook(db, id)](size_t) mutable {
 					  if (book->GetId() == m_currentBookId)
 						  ExtractInfo(std::move(book));
 				  };
@@ -593,7 +589,7 @@ private:
 		auto parser     = ILogicFactory::Lock(m_logicFactory)->CreateArchiveParser();
 		m_archiveParser = parser;
 
-		(*m_executor)({ "Get archive book info", [this, book = std::move(book), parser = std::move(parser)]() mutable {
+		(*m_executor)({ "Get archive book info", [this, book = std::move(book), parser = std::move(parser)](auto&) mutable {
 						   const auto progressController = parser->GetProgressController();
 						   progressController->RegisterObserver(this);
 						   m_archiveParserProgressController = progressController;
@@ -613,30 +609,29 @@ private:
 
 	void ExtractDatabaseInfo(IDataItem::Ptr book)
 	{
-		m_databaseUser->Execute(
+		m_databaseProvider->Execute(
 			{ "Get database book additional info",
-			  [this, book = std::move(book)]() mutable {
-				  const auto db       = m_databaseUser->Database();
+			  [this, book = std::move(book)](DB::IDatabase& db) mutable {
 				  const auto bookId   = book->GetId().toLongLong();
-				  auto       series   = CreateDictionary(*db, std::format(SERIES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSeriesItem);
-				  auto       authors  = CreateDictionary(*db, std::format(AUTHORS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateFullAuthorItem);
-				  auto       genres   = CreateDictionary(*db, std::format(GENRES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
-				  auto       groups   = CreateDictionary(*db, GROUPS_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
-				  auto       keywords = CreateDictionary(*db, std::format(KEYWORDS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
-				  auto       folder   = CreateDictionary(*db, FOLDER_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
-				  auto       update   = CreateDictionary(*db, UPDATE_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       series   = CreateDictionary(db, std::format(SERIES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSeriesItem);
+				  auto       authors  = CreateDictionary(db, std::format(AUTHORS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateFullAuthorItem);
+				  auto       genres   = CreateDictionary(db, std::format(GENRES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       groups   = CreateDictionary(db, GROUPS_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       keywords = CreateDictionary(db, std::format(KEYWORDS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       folder   = CreateDictionary(db, FOLDER_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       update   = CreateDictionary(db, UPDATE_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
 
 				  ExportStatistics exportStatistics;
 				  {
 					  std::unordered_map<ExportStat::Type, std::vector<QDateTime>> exportStatisticsBuffer;
 
-					  for (const auto query = db->CreateQuery("select ExportType, CreatedAt from Export_List_User where BookID = ?", bookId); auto& rec : *query)
+					  for (const auto query = db.CreateQuery("select ExportType, CreatedAt from Export_List_User where BookID = ?", bookId); auto& rec : *query)
 						  exportStatisticsBuffer[static_cast<ExportStat::Type>(rec.Get<int>(0))].emplace_back(QDateTime::fromString(rec.Get<const char*>(1), Qt::ISODate));
 					  std::ranges::move(exportStatisticsBuffer, std::back_inserter(exportStatistics));
 				  }
 
 				  const auto singleQuery = [&](const std::string_view queryText) -> QString {
-					  const auto query = db->CreateQuery(queryText, bookId);
+					  const auto query = db.CreateQuery(queryText, bookId);
 					  query->Execute();
 					  return query->Eof() ? QString {} : QString { query->Get<const char*>(0) };
 				  };
@@ -645,15 +640,18 @@ private:
 				  auto annotation = singleQuery("select Text from Annotations where BookID = ?");
 
 				  if (!IsOneOf(m_navigationMode, NavigationMode::Unknown, NavigationMode::History))
+					  m_databaseProvider->ExecuteWritable(
+						  { "add to history", [this, bookId = book->GetId().toLongLong()](DB::IDatabaseWritable& dbHistory) {
+							   const auto tr = dbHistory.CreateTransaction();
+							   tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", m_historyTableName))->Execute(bookId);
+							   if (m_historyWriteCounter.fetch_add(1) == 10)
+								   tr->CreateCommand(std::format("analyze {}", DatabaseUtil::GetHistoryIndexName(*m_settings)))->Execute();
+							   tr->Commit();
+							   return [](size_t) {
+							   };
+						   } }
+					  );
 				  {
-					  const auto tr = db->CreateTransaction();
-					  tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", m_historyTableName))->Execute(book->GetId().toLongLong());
-					  if (m_historyWriteCounter && ++m_historyWriteCounter > 10)
-					  {
-						  m_historyWriteCounter = 0;
-						  tr->CreateCommand(std::format("analyze {}", DatabaseUtil::GetHistoryIndexName(*m_settings)))->Execute();
-					  }
-					  tr->Commit();
 				  }
 
 				  return [this,
@@ -668,7 +666,7 @@ private:
 				          update           = std::move(update),
 				          sourceLib        = std::move(sourceLib),
 				          annotation       = std::move(annotation),
-				          reviews          = CollectReviews(*db, bookId)](size_t) mutable {
+				          reviews          = CollectReviews(db, bookId)](size_t) mutable {
 					  if (book->GetId() != m_currentBookId)
 						  return;
 
@@ -782,7 +780,7 @@ private:
 	std::shared_ptr<const ISettings>             m_settings;
 	std::shared_ptr<const ICollectionProvider>   m_collectionProvider;
 	std::shared_ptr<const IJokeRequesterFactory> m_jokeRequesterFactory;
-	std::shared_ptr<const IDatabaseUser>         m_databaseUser;
+	std::shared_ptr<const IDatabaseProvider>     m_databaseProvider;
 
 	PropagateConstPtr<IFilterProvider, std::shared_ptr> m_filterProvider;
 
@@ -824,7 +822,7 @@ private:
 	std::mt19937       m_mt { m_rd() };
 
 	const std::string m_historyTableName { DatabaseUtil::GetHistoryTableName(*m_settings) };
-	size_t            m_historyWriteCounter { 1 };
+	std::atomic_int   m_historyWriteCounter { 0 };
 };
 
 AnnotationController::AnnotationController(
@@ -832,10 +830,10 @@ AnnotationController::AnnotationController(
 	std::shared_ptr<const ISettings>             settings,
 	std::shared_ptr<const ICollectionProvider>   collectionProvider,
 	std::shared_ptr<const IJokeRequesterFactory> jokeRequesterFactory,
-	std::shared_ptr<const IDatabaseUser>         databaseUser,
+	std::shared_ptr<const IDatabaseProvider>     databaseProvider,
 	std::shared_ptr<IFilterProvider>             filterProvider
 )
-	: m_impl(logicFactory, std::move(settings), std::move(collectionProvider), std::move(jokeRequesterFactory), std::move(databaseUser), std::move(filterProvider))
+	: m_impl(logicFactory, std::move(settings), std::move(collectionProvider), std::move(jokeRequesterFactory), std::move(databaseProvider), std::move(filterProvider))
 {
 	PLOGV << "AnnotationController created";
 }

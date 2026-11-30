@@ -10,6 +10,7 @@
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/ProductConstant.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 #include "inpx/InpxConstant.h"
 #include "util/IExecutor.h"
@@ -43,12 +44,15 @@ ENABLE_BITMASK_OPERATORS(HomeCompa::Flibrary::UserData::Check);
 	RESTORE_ITEM(Groups, 1)     \
 	RESTORE_ITEM(Groups, 3)     \
 	RESTORE_ITEM(Groups, 7)     \
+	RESTORE_ITEM(Groups, 10)    \
 	RESTORE_ITEM(Searches, 1)   \
 	RESTORE_ITEM(Searches, 3)   \
 	RESTORE_ITEM(Searches, 5)   \
 	RESTORE_ITEM(Searches, 9)   \
 	RESTORE_ITEM(ExportStat, 4) \
-	RESTORE_ITEM(Filter, 8)
+	RESTORE_ITEM(Filter, 8)     \
+	RESTORE_ITEM(Filter, 10)    \
+	RESTORE_ITEM(Favorites, 10)
 
 namespace HomeCompa::Flibrary::UserData {
 
@@ -66,13 +70,26 @@ constexpr auto FLIBRARY_BACKUP_USER_DATA_GROUPS      = u"FlibraryBackup/Flibrary
 constexpr auto FLIBRARY_BACKUP_USER_DATA_SEARCHES    = u"FlibraryBackup/FlibraryUserData/Searches";
 constexpr auto FLIBRARY_BACKUP_USER_DATA_EXPORT_STAT = u"FlibraryBackup/FlibraryUserData/ExportStat";
 constexpr auto FLIBRARY_BACKUP_USER_DATA_FILTER      = u"FlibraryBackup/FlibraryUserData/Filter";
+constexpr auto FLIBRARY_BACKUP_USER_DATA_FAVORITES   = u"FlibraryBackup/FlibraryUserData/Favorites";
+
+class RestorerStub final : public IRestorer
+{
+private: // IRestorer
+	void AddElement(const QString& /*name*/, const Util::XmlAttributes& /*attributes*/) override
+	{
+	}
+
+	void Restore(DB::IDatabaseWritable& /*db*/) const override
+	{
+	}
+};
 
 class XmlParser final : public Util::SaxParser
 {
 	NON_COPY_MOVABLE(XmlParser)
 
 public:
-	explicit XmlParser(QIODevice& stream, DB::IDatabase& db)
+	explicit XmlParser(QIODevice& stream, DB::IDatabaseWritable& db)
 		: SaxParser(stream)
 	{
 		constexpr std::tuple<const char*, int, RestorerCreator> creators[] {
@@ -122,11 +139,20 @@ private: // Util::SaxParser
 			{    FLIBRARY_BACKUP_USER_DATA_SEARCHES, &XmlParser::OnStartElementFlibraryBackupUserDataItem },
 			{ FLIBRARY_BACKUP_USER_DATA_EXPORT_STAT, &XmlParser::OnStartElementFlibraryBackupUserDataItem },
 			{      FLIBRARY_BACKUP_USER_DATA_FILTER, &XmlParser::OnStartElementFlibraryBackupUserDataItem },
+			{   FLIBRARY_BACKUP_USER_DATA_FAVORITES, &XmlParser::OnStartElementFlibraryBackupUserDataItem },
 		};
 
 		const auto result = Parse(*this, PARSERS, path, name.toString(), attributes);
 		if (!IsLastItemProcessed())
+		{
+			if (path.startsWith(FLIBRARY_BACKUP_USER_DATA) && path.size() == QStringView(FLIBRARY_BACKUP_USER_DATA).size() + name.size() + 1)
+			{
+				m_restorers.push_back(std::make_unique<RestorerStub>());
+				return result;
+			}
+
 			m_restorers.back()->AddElement(name.toString(), attributes);
+		}
 
 		return result;
 	}
@@ -197,7 +223,19 @@ private:
 	bool OnStartElementFlibraryBackupUserDataItem(const QString& name, const Util::XmlAttributes&)
 	{
 		const auto it = m_restorerCreators.find(name);
-		assert(it != m_restorerCreators.end());
+		if (it == m_restorerCreators.end())
+		{
+			PLOGW << "cannot find parser for " << name;
+			m_processed = false;
+			return true;
+		}
+
+		if (it->second.begin()->first > m_version)
+		{
+			PLOGW << "first parser version for " << name << " is " << it->second.begin()->first << " but " << m_version << " received";
+			m_processed = false;
+			return true;
+		}
 
 		const auto itParser = it->second.upper_bound(m_version);
 		assert(itParser != it->second.begin());
@@ -251,34 +289,26 @@ private:
 	QString m_error;
 };
 
-void RestoreImpl(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, Callback callback)
+void RestoreImpl(const IDatabaseProvider& dbProvider, QIODevice& stream, Callback callback)
 {
-	executor({ "Restore user data", [&db, fileName = std::move(fileName), callback = std::move(callback)]() mutable {
-				  auto createResult = [callback = std::move(callback)](QString error = {}) mutable {
-					  if (!error.isEmpty())
-					  {
-						  PLOGE << error;
-					  }
-
-					  return [callback = std::move(callback), error = std::move(error)](size_t) {
-						  callback(error);
-					  };
-				  };
-
-				  QFile inp(fileName);
-				  if (!inp.open(QIODevice::ReadOnly))
-					  return createResult(QString(CANNOT_READ_FROM).arg(fileName));
-
-				  const XmlParser parser(inp, db);
-				  return createResult(parser.GetError());
-			  } });
+	dbProvider.ExecuteWritable({ "Restore user data", [&stream, callback = std::move(callback)](DB::IDatabaseWritable& db) mutable {
+									const XmlParser parser(stream, db);
+									auto            error = parser.GetError();
+									return [error = std::move(error), callback = std::move(callback)](size_t) {
+										if (!error.isEmpty())
+										{
+											PLOGE << error;
+										}
+										callback(error);
+									};
+								} });
 }
 
 } // namespace
 
-void Restore(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, Callback callback)
+void Restore(const IDatabaseProvider& dbProvider, QIODevice& stream, Callback callback)
 {
-	RestoreImpl(executor, db, std::move(fileName), std::move(callback));
+	RestoreImpl(dbProvider, stream, std::move(callback));
 }
 
 } // namespace HomeCompa::Flibrary::UserData

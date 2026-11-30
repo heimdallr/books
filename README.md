@@ -8,6 +8,7 @@
 [![Linux](https://img.shields.io/badge/-Linux-ad3a90.svg?style=flat&logo=linux&logoColor=white)](https://ubuntu.com/)
 [![macOS](https://img.shields.io/badge/-macOS-000000.svg?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Cross-platform builds](https://github.com/heimdallr/books/actions/workflows/build.yml/badge.svg)](https://github.com/heimdallr/books/actions/workflows/build.yml)
+[![codecov](https://codecov.io/gh/heimdallr/books/graph/badge.svg)](https://codecov.io/gh/heimdallr/books)
 
 # FLibrary - каталогизатор электронной библиотеки
 
@@ -29,13 +30,12 @@ git clone https://github.com/heimdallr/books.git --recursive
 
 #### Устанавливаем модули, которых нет в conan
 * Qt6 (6.10.0 минимум) [^1] [^2]  
-* 7zip [^3]  
 
 <br/>
 
 ### Windows  
 <hr/>
-Проверялось на Windows 10 и 11, компилятор от MS в средах MSVS2022 и QtCreator
+Проверялось на Windows 10 и 11, компилятор от MS в средах MSVS (2022, 2026) и QtCreator
 
 #### Добавляем в PATH пути к: 
 * conan.exe  
@@ -57,7 +57,7 @@ git clone https://github.com/heimdallr/books.git --recursive
 
 ### Linux
 <hr/>
-Проверялось на Ubuntu 24.04, компилировалось gcc 15.2, 16.1
+Проверялось на Ubuntu 24.04, компилировалось gcc 14.3, 15.2, 16.1
 
 ##### Убеждаемся в наличии gcc с поддержкой c++23
 ##### Выполняем команды  
@@ -183,4 +183,3 @@ codesign --sign -
 
 [^1]: Ну ладно, Qt 6.11 уже есть в conan'е. Но всё равно лучше собрать самостоятельно, с патчами src/home/script/conan/patch/qt. И слинковать с icu из conan.
 [^2]: Если есть необходимость запуска на Windows7, можно и с Qt5. Я собирал с 5.15.16
-[^3]: 7zip в конане тоже есть, но shared library только под Windows

@@ -3,9 +3,10 @@
 
 #include <QFile>
 
+#include "fnd/ISettings.h"
+
 #include "interface/constants/SettingsConstant.h"
 
-#include "settings/ISettings.h"
 #include "util/hash.h"
 
 #include "log.h"
@@ -38,20 +39,19 @@ CollectionImpl::CollectionImpl(QString name_, QString database, QString folder, 
 	m_folder.replace("\\", "/");
 	m_inpx.replace("\\", "/");
 
-	while (m_folder.endsWith("\\"))
+	while (m_folder.endsWith("/"))
 		m_folder.resize(m_folder.size() - 1);
 }
 
 QString CollectionImpl::GetActive(const ISettings& settings)
 {
-	SettingsGroup databaseGroup(settings, Constant::Settings::COLLECTIONS);
-	return settings.Get(CURRENT, QString {});
+	return settings.Get(QString(Constant::Settings::COLLECTIONS).append("/").append(CURRENT), QString {});
 }
 
-void CollectionImpl::Serialize(const Collection& collection, ISettings& settings)
+void CollectionImpl::Serialize(const Collection& collection, ISettings& settingsSrc)
 {
-	SettingsGroup databaseGroup(settings, Constant::Settings::COLLECTIONS);
-	SettingsGroup idGroup(settings, collection.id);
+	const auto idGroup  = settingsSrc.CreateGroupSettings(QString(Constant::Settings::COLLECTIONS).append("/").append(collection.id));
+	auto&      settings = *idGroup;
 
 	settings.Set(NAME, collection.name);
 	settings.Set(DATABASE, collection.m_database);
@@ -66,36 +66,44 @@ void CollectionImpl::Serialize(const Collection& collection, ISettings& settings
 	settings.Set(Constant::Settings::DESTRUCTIVE_OPERATIONS_ALLOWED_KEY, collection.destructiveOperationsAllowed);
 }
 
-Collections CollectionImpl::Deserialize(ISettings& settings)
+Collections CollectionImpl::Deserialize(ISettings& settingsSrc)
 {
-	Collections   collections;
-	SettingsGroup settingsGroup(settings, Constant::Settings::COLLECTIONS);
-	std::ranges::transform(settings.GetGroups(), std::back_inserter(collections), [&](QString groupId) {
-		return Deserialize(settings, std::move(groupId));
+	Collections collections;
+	const auto  settingsGroup = settingsSrc.CreateGroupSettings(Constant::Settings::COLLECTIONS);
+	std::ranges::transform(settingsGroup->GetGroups(), std::back_inserter(collections), [&](QString groupId) {
+		return Deserialize(*settingsGroup, std::move(groupId));
 	});
 
 	std::erase_if(collections, [&](const auto& item) {
-		if (QFile::exists(item->GetDatabase()))
+		const auto database = item->GetDatabase();
+		if (database.startsWith("file:") || QFile::exists(database))
 			return false;
 
-		settings.Remove(item->id);
+		if (!item->id.isEmpty())
+			settingsGroup->Remove(item->id);
 		return true;
 	});
+
+	if (!collections.empty() && std::ranges::none_of(collections, [currentId = settingsGroup->Get(CURRENT)](const auto& item) {
+			return item->id == currentId;
+		}))
+		settingsGroup->Set(CURRENT, collections.front()->id);
 
 	return collections;
 }
 
-Collection::Ptr CollectionImpl::Deserialize(const ISettings& settings, QString collectionId)
+Collection::Ptr CollectionImpl::Deserialize(const ISettings& settingsSrc, QString collectionId)
 {
 	auto collection = std::make_unique<CollectionImpl>();
 	if (collectionId.isEmpty())
 		return collection;
 
-	if (!settings.HasGroup(collectionId))
+	if (!settingsSrc.HasGroup(collectionId))
 		return collection;
 
-	SettingsGroup idGroup(settings, collectionId);
-	collection->id = std::move(collectionId);
+	const auto  idGroup  = settingsSrc.CreateGroupSettings(collectionId);
+	const auto& settings = *idGroup;
+	collection->id       = std::move(collectionId);
 
 	if ((collection->name = settings.Get(NAME, QString {})).isEmpty())
 		return collection;
@@ -116,9 +124,10 @@ Collection::Ptr CollectionImpl::Deserialize(const ISettings& settings, QString c
 	return collection;
 }
 
-void CollectionImpl::SetActive(ISettings& settings, const QString& uid)
+void CollectionImpl::SetActive(ISettings& settingsSrc, const QString& uid)
 {
-	SettingsGroup databaseGroup(settings, Constant::Settings::COLLECTIONS);
+	const auto databaseGroup = settingsSrc.CreateGroupSettings(Constant::Settings::COLLECTIONS);
+	auto&      settings      = *databaseGroup;
 	if (uid.isEmpty())
 	{
 		settings.Remove(CURRENT);
@@ -130,9 +139,10 @@ void CollectionImpl::SetActive(ISettings& settings, const QString& uid)
 	PLOGI << "Collection " << uid << " is active now";
 }
 
-void CollectionImpl::Remove(ISettings& settings, const QString& uid)
+void CollectionImpl::Remove(ISettings& settingsSrc, const QString& uid)
 {
-	SettingsGroup databaseGroup(settings, Constant::Settings::COLLECTIONS);
+	const auto databaseGroup = settingsSrc.CreateGroupSettings(Constant::Settings::COLLECTIONS);
+	auto&      settings      = *databaseGroup;
 	settings.Remove(uid);
 	PLOGW << "Collection " << uid << " removed";
 }

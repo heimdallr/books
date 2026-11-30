@@ -9,16 +9,16 @@
 #include "database/interface/IDatabase.h"
 #include "database/interface/IQuery.h"
 
-#include "interface/constants/Localization.h"
 #include "interface/constants/ProductConstant.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IFilterProvider.h"
 
 #include "constants/ExportStat.h"
 #include "constants/books.h"
+#include "constants/favorites.h"
 #include "constants/filter.h"
 #include "constants/groups.h"
 #include "constants/searches.h"
-#include "util/IExecutor.h"
 #include "util/xml/XmlAttributes.h"
 #include "util/xml/XmlWriter.h"
 
@@ -27,8 +27,6 @@
 namespace HomeCompa::Flibrary::UserData {
 
 namespace {
-
-constexpr auto CANNOT_WRITE = QT_TRANSLATE_NOOP("UserData", "Cannot write to '%1'");
 
 using BackupFunction = void (*)(DB::IDatabase& db, Util::XmlWriter&);
 
@@ -43,8 +41,6 @@ public:
 			return std::pair(QString::fromStdU16String(value), query.Get<const char*>(n++));
 		});
 	}
-
-	XmlAttributes() = default;
 
 	explicit XmlAttributes(std::vector<std::pair<QString, QString>> values)
 		: m_values { std::move(values) }
@@ -98,7 +94,7 @@ void BackupUserDataBooks(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
 void BackupUserDataGroups(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
 {
 	static constexpr auto text = "select g.Title, g.CreatedAt, gl.CreatedAt, b.FileName, f.FolderTitle "
-								 ", a.LastName||','||a.FirstName||','||a.MiddleName "
+								 ", a.LastName||','||a.FirstName||','||a.MiddleName||','||coalesce(a.NickName, '') "
 								 ", s.SeriesTitle, k.KeywordTitle "
 								 "from Groups_User g "
 								 "left join Groups_List_User gl on gl.GroupID = g.GroupID "
@@ -195,11 +191,16 @@ void BackupUserDataExportStat(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
 
 void BackupUserDataFilter(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
 {
+	static constexpr std::string_view FIELD_NAMES[] {
+		"LastName||','||FirstName||','||MiddleName||','||coalesce(NickName, '')", "SeriesTitle", "FB2Code", "", "KeywordTitle", "", "", "LanguageCode", "Title", "", "", "", "", "", ""
+	};
+	static_assert(static_cast<size_t>(NavigationMode::Last) == std::size(FIELD_NAMES));
+
 	auto range = IFilterProvider::GetDescriptions();
 	(void)std::ranges::for_each(range, [&](const IFilterProvider::FilteredNavigation& description) {
 		const auto index = static_cast<size_t>(description.navigationMode);
-		assert(!Constant::UserData::Filter::FIELD_NAMES[index].empty());
-		const auto query = db.CreateQuery(std::format("select {}, Flags from {} where Flags != 0", Constant::UserData::Filter::FIELD_NAMES[index], description.table));
+		assert(!FIELD_NAMES[index].empty());
+		const auto query = db.CreateQuery(std::format("select {}, Flags from {} where Flags != 0", FIELD_NAMES[index], description.table));
 		query->Execute();
 		if (query->Eof())
 			return;
@@ -213,79 +214,98 @@ void BackupUserDataFilter(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
 	});
 }
 
+void BackupUserDataFavorites(DB::IDatabase& db, Util::XmlWriter& xmlWriter)
+{
+	constexpr std::pair<NavigationMode, const char*> types[] {
+		{     NavigationMode::Authors, "select a.LastName||','||a.FirstName||','||a.MiddleName||','||coalesce(a.NickName, '') from Authors a join Favorites f on f.ObjectID = a.AuthorID and f.FavoriteID = ?" },
+		{      NavigationMode::Series,                                                                   "select s.SeriesTitle from Series s join Favorites f on f.ObjectID = s.SeriesID and f.FavoriteID = ?" },
+		{      NavigationMode::Genres,                                                                    "select g.FB2Code from Genres g join Favorites f on f.ObjectCode = g.GenreCode and f.FavoriteID = ?" },
+		{ NavigationMode::PublishYear,                                                                                                                   "select ObjectID from Favorites where FavoriteID = ?" },
+		{    NavigationMode::Keywords,                                                               "select k.KeywordTitle from Keywords k join Favorites f on f.ObjectID = k.KeywordID and f.FavoriteID = ?" },
+		{   NavigationMode::Languages,                                                                                                                 "select ObjectCode from Favorites where FavoriteID = ?" },
+	};
+	static_assert(std::ranges::is_sorted(types, {}, [](const auto& item) {
+		return item.first;
+	}));
+
+	for (const auto& [navigationMode, queryText] : types)
+	{
+		const auto mode  = static_cast<size_t>(navigationMode);
+		const auto query = db.CreateQuery(queryText);
+		query->Execute(mode);
+		if (query->Eof())
+			continue;
+
+		const auto type = xmlWriter.Guard(QString { NAVIGATION_NAMES[mode].first });
+		for (; !query->Eof(); query->Next())
+		{
+			const auto item = type->Guard(Constant::ITEM);
+			item->WriteAttribute(Constant::TITLE, query->Get<QString>(0));
+		}
+	}
+}
+
 constexpr std::pair<const char*, BackupFunction> BACKUPERS[] {
 #define ITEM(NAME) { Constant::UserData::NAME::RootNode, &BackupUserData##NAME }
-	ITEM(Books), ITEM(Groups), ITEM(Searches), ITEM(ExportStat), ITEM(Filter),
+	ITEM(Books), ITEM(Groups), ITEM(Searches), ITEM(ExportStat), ITEM(Filter), ITEM(Favorites),
 #undef ITEM
 };
 
 } // namespace
 
-void Backup(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, Callback callback)
+void Backup(const IDatabaseProvider& databaseProvider, QIODevice& stream, Callback callback)
 {
-	executor({ "Backup user data", [&db, fileName = std::move(fileName), callback = std::move(callback)]() mutable {
-				  std::function<void(size_t)> result;
+	databaseProvider.Execute({ "Backup user data", [&stream, callback = std::move(callback)](DB::IDatabase& db) mutable {
+								  Util::XmlWriter xmlWriter(stream);
+								  ScopedCall      rootElement(
+									  [&] {
+										  xmlWriter.WriteStartElement(Constant::FlibraryBackup);
+									  },
+									  [&] {
+										  xmlWriter.WriteEndElement();
+									  }
+								  );
+								  ScopedCall(
+									  [&] {
+										  xmlWriter.WriteStartElement(
+											  Constant::FlibraryBackupVersion,
+											  XmlAttributes(
+												  {
+													  { QString::fromStdU16String(Constant::VALUE), QString::number(Constant::FlibraryBackupVersionNumber) },
+										  }
+											  )
+										  );
+									  },
+									  [&] {
+										  xmlWriter.WriteEndElement();
+									  }
+								  );
+								  ScopedCall userData(
+									  [&] {
+										  xmlWriter.WriteStartElement(Constant::FlibraryUserData);
+									  },
+									  [&] {
+										  xmlWriter.WriteEndElement();
+									  }
+								  );
 
-				  QFile out(fileName);
-				  if (!out.open(QIODevice::WriteOnly))
-				  {
-					  auto error = QString(CANNOT_WRITE).arg(fileName);
-					  PLOGE << error;
-					  result = [error = std::move(error), callback = std::move(callback)](size_t) {
-						  callback(error);
-					  };
-					  return result;
-				  }
-
-				  Util::XmlWriter xmlWriter(out);
-				  ScopedCall      rootElement(
-					  [&] {
-						  xmlWriter.WriteStartElement(Constant::FlibraryBackup);
-					  },
-					  [&] {
-						  xmlWriter.WriteEndElement();
-					  }
-				  );
-				  ScopedCall(
-					  [&] {
-						  xmlWriter.WriteStartElement(
-							  Constant::FlibraryBackupVersion,
-							  XmlAttributes(
+								  for (const auto& [name, functor] : BACKUPERS)
 								  {
-									  { QString::fromStdU16String(Constant::VALUE), QString::number(Constant::FlibraryBackupVersionNumber) },
-						  }
-							  )
-						  );
-					  },
-					  [&] {
-						  xmlWriter.WriteEndElement();
-					  }
-				  );
-				  ScopedCall userData(
-					  [&] {
-						  xmlWriter.WriteStartElement(Constant::FlibraryUserData);
-					  },
-					  [&] {
-						  xmlWriter.WriteEndElement();
-					  }
-				  );
-				  for (const auto& [name, functor] : BACKUPERS)
-				  {
-					  ScopedCall item(
-						  [&] {
-							  xmlWriter.WriteStartElement(QString(name));
-						  },
-						  [&] {
-							  xmlWriter.WriteEndElement();
-						  }
-					  );
-					  functor(db, xmlWriter);
-				  }
+									  ScopedCall item(
+										  [&] {
+											  xmlWriter.WriteStartElement(QString(name));
+										  },
+										  [&] {
+											  xmlWriter.WriteEndElement();
+										  }
+									  );
+									  functor(db, xmlWriter);
+								  }
 
-				  return result = [callback = std::move(callback)](size_t) {
-					  callback({});
-				  };
-			  } });
+								  return [callback = std::move(callback)](size_t) {
+									  callback({});
+								  };
+							  } });
 }
 
 } // namespace HomeCompa::Flibrary::UserData

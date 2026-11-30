@@ -10,7 +10,7 @@
 #include "database/interface/ITemporaryTable.h"
 #include "database/interface/ITransaction.h"
 
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 #include "constants/UserData.h"
 #include "constants/groups.h"
@@ -127,7 +127,7 @@ class XmlParser final : public Util::SaxParser
 	using Groups = std::vector<Group>;
 
 public:
-	explicit XmlParser(QIODevice& stream, DB::IDatabase& db)
+	explicit XmlParser(QIODevice& stream, DB::IDatabaseWritable& db)
 		: SaxParser(stream)
 	{
 		Parse();
@@ -150,7 +150,7 @@ private: // Util::SaxParser
 	}
 
 private:
-	void Write(DB::IDatabase& db)
+	void Write(DB::IDatabaseWritable& db)
 	{
 		const auto tmpBooksUser      = db.CreateTemporaryTable({ "LibID VARCHAR (200)", "UserRate  INTEGER" });
 		const auto tmpGroupsListUser = db.CreateTemporaryTable({ "LibID VARCHAR (200)", "GroupID  INTEGER" });
@@ -174,12 +174,12 @@ private:
 			tr->CreateCommand("delete from Groups_User")->Execute();
 
 			{
-				const auto createGroupCommand = tr->CreateCommand(Constant::UserData::Groups::CreateNewGroupCommandText);
+				const auto createGroupCommand = tr->CreateCommand("insert into Groups_User(Title) values(?)");
 				for (auto& group : m_groups)
 				{
 					createGroupCommand->Execute(group.name);
 
-					const auto getLastIdQuery = tr->CreateQuery(IDatabaseUser::SELECT_LAST_ID_QUERY);
+					const auto getLastIdQuery = tr->CreateQuery(IDatabaseProvider::SELECT_LAST_ID_QUERY);
 					getLastIdQuery->Execute();
 					group.id = getLastIdQuery->Get<long long>(0);
 				}
@@ -207,37 +207,35 @@ private:
 
 } // namespace
 
-void ImportFromMyHomeLib(const Util::IExecutor& executor, DB::IDatabase& db, QString fileName, Callback callback)
+void ImportFromMyHomeLib(const IDatabaseProvider& dbProvider, QIODevice& inp, Callback callback)
 {
-	executor({ "Restore MHL user data", [&db, fileName = std::move(fileName), callback = std::move(callback)]() mutable {
-				  auto createResult = [callback = std::move(callback)](QString error = {}) mutable {
-					  if (!error.isEmpty())
-					  {
-						  PLOGE << error;
-					  }
+	dbProvider.ExecuteWritable({ "Restore MHL user data", [&inp, callback = std::move(callback)](DB::IDatabaseWritable& db) mutable {
+									auto createResult = [callback = std::move(callback)](QString error = {}) mutable {
+										if (!error.isEmpty())
+										{
+											PLOGE << error;
+										}
 
-					  return [callback = std::move(callback), error = std::move(error)](size_t) {
-						  callback(error);
-					  };
-				  };
+										return [callback = std::move(callback), error = std::move(error)](size_t) {
+											callback(error);
+										};
+									};
 
-				  QFile inp(fileName);
-				  if (!inp.open(QIODevice::ReadOnly))
-					  return createResult(QString(CANNOT_READ_FROM).arg(fileName));
+									try
+									{
+										ZDecompressionStream stream(inp);
+										if (!stream.open(QIODevice::ReadOnly))
+											return createResult("cannot open MHL user data stream");
 
-				  try
-				  {
-					  ZDecompressionStream stream(inp);
-					  stream.open(QIODevice::ReadOnly);
-					  const XmlParser parser(stream, db);
-				  }
-				  catch (const std::exception& ex)
-				  {
-					  PLOGE << ex.what();
-					  return createResult(ex.what());
-				  }
-				  return createResult();
-			  } });
+										const XmlParser parser(stream, db);
+									}
+									catch (const std::exception& ex)
+									{
+										PLOGE << ex.what();
+										return createResult(ex.what());
+									}
+									return createResult();
+								} });
 }
 
 } // namespace HomeCompa::Flibrary::UserData

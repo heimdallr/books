@@ -18,6 +18,7 @@
 
 #include "fnd/FindPair.h"
 #include "fnd/IsOneOf.h"
+#include "fnd/Settings.h"
 
 #include "database/interface/IDatabase.h"
 #include "database/interface/ITransaction.h"
@@ -45,7 +46,6 @@
 #include "filters/FastFilterWidget.h"
 #include "filters/RangeFilterWidget.h"
 #include "logic/data/DataItem.h"
-#include "settings/Settings.h"
 #include "util/ImageUtil.h"
 #include "utilgui/CheckableMenu.h"
 #include "utilgui/GeometryRestorable.h"
@@ -1064,8 +1064,8 @@ IMenuCustomizer::IItem::Ptr UiFactory::CreateMenuCustomizerItem(QString key) con
 	item->SetData(std::move(key), SettingsItem::Column::Key);
 	auto result = std::unique_ptr<IMenuCustomizer::IItem> { std::make_unique<MenuCustomizerItemBase>(std::move(item), IMenuCustomizer::ItemAbility::None) };
 
-	const SettingsGroup settingsSubGroup(*settings, GetName(MENU_CUSTOM_ROOT, result->GetItem()->GetData(SettingsItem::Column::Key)));
-	result->Setup(*settings, *this);
+	const auto settingsSubGroup = settings->CreateGroupSettings(GetName(MENU_CUSTOM_ROOT, result->GetItem()->GetData(SettingsItem::Column::Key)));
+	result->Setup(*settingsSubGroup, *this);
 
 	return result;
 }
@@ -1097,6 +1097,8 @@ limit {}
 	auto& container = m_impl->container;
 
 	const auto collectionProvider = container.resolve<ICollectionProvider>();
+	if (!collectionProvider->ActiveCollectionExists())
+		return;
 
 	const auto settings               = container.resolve<ISettings>();
 	const auto maxMenuItemCount       = settings->Get(MAX_MENU_ITEM_COUNT_KEY, MAX_MENU_ITEM_DEFAULT);
@@ -1108,18 +1110,41 @@ limit {}
 	if (maxMenuItemCount < 1)
 		return menu.menuAction()->setVisible(false);
 
-	const auto databaseUser = container.resolve<IDatabaseUser>();
+	auto updateRecentBookExecuteCallback = [&](std::vector<std::pair<long long, QString>>&& data) {
+		menu.menuAction()->setEnabled(!data.empty());
+		menu.clear();
+		for (auto&& [id, title] : data)
+		{
+			const auto* action = menu.addAction(title.replace('&', "&&"));
+			connect(action, &QAction::triggered, [this, id] {
+				m_impl->container.resolve<IBookInteractor>()->OnRecentBookMenuTriggered(id, {});
+			});
+		}
+		menu.addSeparator();
+		const auto* action = menu.addAction(Tr(CLEAR_RECENT_BOOKS));
+		connect(action, &QAction::triggered, [this, &menu] {
+			m_impl->container.resolve<IDatabaseProvider>()->ExecuteWritable(
+				{ "clear recent book list", [&](DB::IDatabaseWritable& db) {
+					 const auto tr = db.CreateTransaction();
+					 tr->CreateCommand("insert or replace into Settings(SettingID, SettingValue) values(?, datetime(CURRENT_TIMESTAMP, 'localtime'))")
+						 ->Execute(std::to_underlying(IDatabaseProvider::Key::RecentBookDateTime));
+					 tr->Commit();
+					 return [this, &menu](size_t) {
+						 UpdateRecentOpenBookControllerMenu(menu);
+					 };
+				 } }
+			);
+		});
+	};
 
-	auto db = databaseUser->CheckDatabase();
-	if (!db)
-		return;
-
-	auto queryText = std::format(QUERY, std::to_underlying(IDatabaseUser::Key::RecentBookDateTime), maxMenuItemCount);
-	databaseUser->Execute(
+	container.resolve<IDatabaseProvider>()->Execute(
 		{ "Update recent books menu",
-		  [this, &menu, queryText = std::move(queryText), menuItemTitleFormat = std::move(menuItemTitleFormat), menuItemDateTimeFormat = std::move(menuItemDateTimeFormat), db = std::move(db)]() mutable {
+		  [queryText                       = std::format(QUERY, std::to_underlying(IDatabaseProvider::Key::RecentBookDateTime), maxMenuItemCount),
+		   menuItemTitleFormat             = std::move(menuItemTitleFormat),
+		   menuItemDateTimeFormat          = std::move(menuItemDateTimeFormat),
+		   updateRecentBookExecuteCallback = std::move(updateRecentBookExecuteCallback)](DB::IDatabase& db) mutable {
 			  auto data = [&] {
-				  const auto query = db->CreateQuery(queryText);
+				  const auto query = db.CreateQuery(queryText);
 				  return *query | std::views::transform([&](const auto& item) {
 					  const auto dateTime = QDateTime::fromString(query->Get<const char*>(3), MENU_ITEM_DATETIME_FORMAT_DEFAULT).toString(menuItemDateTimeFormat);
 					  auto       title    = menuItemTitleFormat;
@@ -1128,31 +1153,8 @@ limit {}
 				  }) | std::ranges::to<std::vector>();
 			  }();
 
-			  return [this, &menu, data = std::move(data)](size_t) mutable {
-				  menu.menuAction()->setEnabled(!data.empty());
-				  menu.clear();
-				  for (auto&& [id, title] : data)
-				  {
-					  const auto* action = menu.addAction(title.replace('&', "&&"));
-					  connect(action, &QAction::triggered, [this, id] {
-						  m_impl->container.resolve<IBookInteractor>()->OnRecentBookMenuTriggered(id, {});
-					  });
-				  }
-				  menu.addSeparator();
-				  const auto* action = menu.addAction(Tr(CLEAR_RECENT_BOOKS));
-				  connect(action, &QAction::triggered, [this, &menu] {
-					  const auto database = m_impl->container.resolve<IDatabaseUser>()->Database();
-					  const auto tr       = database->CreateTransaction();
-					  tr->CreateCommand(
-							std::format(
-								"insert or replace into Settings(SettingID, SettingValue) values({}, datetime(CURRENT_TIMESTAMP, 'localtime'))",
-								std::to_underlying(IDatabaseUser::Key::RecentBookDateTime)
-							)
-					  )
-						  ->Execute();
-					  tr->Commit();
-					  UpdateRecentOpenBookControllerMenu(menu);
-				  });
+			  return [updateRecentBookExecuteCallback = std::move(updateRecentBookExecuteCallback), data = std::move(data)](size_t) mutable {
+				  updateRecentBookExecuteCallback(std::move(data));
 			  };
 		  } }
 	);
@@ -1276,12 +1278,12 @@ void UiFactory::SaveMenuCustomizerSettings() const
 
 	QJsonArray values;
 
-	const auto enumerate = [&](const QString& parentName, const QString& name, const auto& r) -> void {
-		const SettingsGroup settingsGroup(*settings, name);
+	const auto enumerate = [&values](const ISettings& s, const QString& parentName, const QString& name, const auto& r) -> void {
+		const auto settingsGroup = s.CreateGroupSettings(name);
 
 		QJsonObject obj;
-		for (const auto& key : settings->GetKeys())
-			obj.insert(key, ToJsonValue(settings->Get(key)));
+		for (const auto& key : settingsGroup->GetKeys())
+			obj.insert(key, ToJsonValue(settingsGroup->Get(key)));
 
 		const auto key = GetName(parentName, name);
 
@@ -1295,12 +1297,12 @@ void UiFactory::SaveMenuCustomizerSettings() const
 			);
 		}
 
-		for (const auto& group : settings->GetGroups())
-			r(key, group, r);
+		for (const auto& group : settingsGroup->GetGroups())
+			r(*settingsGroup, key, group, r);
 	};
 
-	const SettingsGroup group(*settings, Constant::UI);
-	enumerate("", "MenuCustomization", enumerate);
+	const auto group = settings->CreateGroupSettings(Constant::UI);
+	enumerate(*group, "", "MenuCustomization", enumerate);
 
 	const auto data = QJsonDocument(values).toJson();
 	file.write(data) == data.size() ? ShowInfo(Tr(MENU_SETTINGS_SAVED_OK)) : ShowError(Tr(MENU_SETTINGS_SAVED_FAILED));
@@ -1328,7 +1330,7 @@ bool UiFactory::LoadMenuCustomizerSettings() const
 
 	const auto settings = m_impl->container.resolve<ISettings>();
 	settings->Remove(MENU_CUSTOM_ROOT);
-	const SettingsGroup group(*settings, Constant::UI);
+	const auto group = settings->CreateGroupSettings(Constant::UI);
 
 	for (const auto node : doc.array())
 	{
@@ -1336,7 +1338,7 @@ bool UiFactory::LoadMenuCustomizerSettings() const
 		const auto id     = obj[ID].toString();
 		const auto values = obj[VALUES].toObject();
 		for (auto it = values.constBegin(), end = values.constEnd(); it != end; ++it)
-			settings->Set(GetName(id, it.key()), FromJsonValue(it.value()));
+			group->Set(GetName(id, it.key()), FromJsonValue(it.value()));
 	}
 
 	return true;

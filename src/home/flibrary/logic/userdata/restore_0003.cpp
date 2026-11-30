@@ -8,7 +8,7 @@
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/ProductConstant.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 #include "constants/books.h"
 #include "constants/groups.h"
@@ -85,7 +85,7 @@ private: // IRestorer
 		m_items.emplace_back(attributes);
 	}
 
-	void Restore(DB::IDatabase& db) const override
+	void Restore(DB::IDatabaseWritable& db) const override
 	{
 		using namespace Constant::UserData::Books;
 		static constexpr auto commandText = "insert into Books_User(BookID, IsDeleted, UserRate, CreatedAt) "
@@ -158,9 +158,9 @@ private: // IRestorer
 		std::invoke(invoker, this, std::cref(attributes));
 	}
 
-	void Restore(DB::IDatabase& db) const override
+	void Restore(DB::IDatabaseWritable& db) const override
 	{
-		static constexpr auto addBookToGroupCommandText = "insert into Groups_List_User(GroupID, BookID, CreatedAt) "
+		static constexpr auto addBookToGroupCommandText = "insert into Groups_List_User(GroupID, ObjectID, CreatedAt) "
 														  "select ?, BookID, ? "
 														  "from Books "
 														  "where FolderID = (select FolderID from Folders where FolderTitle = ?) and FileName = ?";
@@ -168,11 +168,11 @@ private: // IRestorer
 		const auto transaction = db.CreateTransaction();
 		transaction->CreateCommand("delete from Groups_User")->Execute();
 
-		const auto createGroupCommand    = transaction->CreateCommand(Constant::UserData::Groups::CreateNewGroupCommandText);
+		const auto createGroupCommand    = transaction->CreateCommand("insert into Groups_User(Title, CreatedAt) values(?, ?)");
 		const auto addBookToGroupCommand = transaction->CreateCommand(addBookToGroupCommandText);
 
 		const auto addBooksToGroup = [&](const Books& books) {
-			const auto getLastIdQuery = transaction->CreateQuery(IDatabaseUser::SELECT_LAST_ID_QUERY);
+			const auto getLastIdQuery = transaction->CreateQuery(IDatabaseProvider::SELECT_LAST_ID_QUERY);
 			getLastIdQuery->Execute();
 			const auto groupId = getLastIdQuery->Get<long long>(0);
 
@@ -218,13 +218,13 @@ private: // IRestorer
 		item.createdAt = attributes.GetAttribute(Constant::UserData::Books::CreatedAt).toString();
 	}
 
-	void Restore(DB::IDatabase& db) const override
+	void Restore(DB::IDatabaseWritable& db) const override
 	{
 		using namespace Constant::UserData;
 		const auto transaction = db.CreateTransaction();
 		transaction->CreateCommand("delete from Searches_User")->Execute();
 
-		for (const auto createSearchCommand = transaction->CreateCommand(Searches::CreateNewSearchCommandText); const auto& [title, createdAt] : m_items)
+		for (const auto createSearchCommand = transaction->CreateCommand("insert into Searches_User(Title, CreatedAt) values(?, ?)"); const auto& [title, createdAt] : m_items)
 			createSearchCommand->Execute(title, GetStringParameter(createdAt));
 
 		transaction->Commit();

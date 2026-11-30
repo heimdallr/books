@@ -85,20 +85,20 @@ struct ReactAppRequester::Impl
 {
 	std::shared_ptr<const ISettings>                     settings;
 	std::shared_ptr<const Flibrary::ICollectionProvider> collectionProvider;
-	std::shared_ptr<const Flibrary::IDatabaseController> databaseController;
+	std::shared_ptr<const Flibrary::IDatabaseProvider>   databaseProvider;
 	std::shared_ptr<const ICoverCache>                   coverCache;
 	std::shared_ptr<Flibrary::IAnnotationController>     annotationController;
 
 	Impl(
 		std::shared_ptr<const ISettings>                     settings,
 		std::shared_ptr<const Flibrary::ICollectionProvider> collectionProvider,
-		std::shared_ptr<const Flibrary::IDatabaseController> databaseController,
+		std::shared_ptr<const Flibrary::IDatabaseProvider>   databaseProvider,
 		std::shared_ptr<const ICoverCache>                   coverCache,
 		std::shared_ptr<Flibrary::IAnnotationController>     annotationController
 	)
 		: settings { std::move(settings) }
 		, collectionProvider { std::move(collectionProvider) }
-		, databaseController { std::move(databaseController) }
+		, databaseProvider { std::move(databaseProvider) }
 		, coverCache { std::move(coverCache) }
 		, annotationController { std::move(annotationController) }
 	{
@@ -106,7 +106,7 @@ struct ReactAppRequester::Impl
 
 	QJsonObject getConfig(const Parameters&) const
 	{
-		const auto db = databaseController->GetDatabase(true);
+		const auto db = databaseProvider->GetDatabase();
 
 		QJsonObject result;
 		{
@@ -169,10 +169,10 @@ SELECT gu.GroupID, gu.Title
 		}
 
 		{
-			QJsonArray    array;
-			SettingsGroup group(*settings, INoSqlRequester::CONVERTERS_ROOT);
-			for (const auto& profile : settings->GetGroups())
-				array.append(settings->Get(QString("%1/%2").arg(profile, INoSqlRequester::CONVERTER_TITLE)).toString());
+			QJsonArray array;
+			const auto group = settings->CreateGroupSettings(INoSqlRequester::CONVERTERS_ROOT);
+			for (const auto& profile : group->GetGroups())
+				array.append(group->Get(QString("%1/%2").arg(profile, INoSqlRequester::CONVERTER_TITLE)).toString());
 			if (!array.isEmpty())
 				result.insert("converters", std::move(array));
 		}
@@ -380,9 +380,9 @@ where g.GroupID = ?
 private:
 	std::unique_ptr<DB::IQuery> CreateParameterQuery(const QString& queryText, const QString& parameter, const bool isSearch) const
 	{
-		const auto db    = databaseController->GetDatabase(true);
-		auto       query = db->CreateQuery(queryText.toStdString());
-		query->Bind(0, (isSearch ? PrepareSearchTerms(parameter) : parameter).toStdString());
+		const auto db    = databaseProvider->GetDatabase();
+		auto       query = db->CreateQuery(queryText);
+		query->Bind(0, (isSearch ? PrepareSearchTerms(parameter) : parameter));
 		return query;
 	}
 
@@ -431,8 +431,8 @@ private:
 			}
 		);
 
-		const auto db = databaseController->GetDatabase(true);
-		for (auto query = db->CreateQuery(queryText.arg(joins.join('\n')).toStdString()); const auto& rec : *query)
+		const auto db = databaseProvider->GetDatabase();
+		for (const auto query = db->CreateQuery(queryText.arg(joins.join('\n')).toStdString()); const auto& rec : *query)
 			array.append(FromQuery<const char*>(rec));
 
 		return QJsonObject {
@@ -481,17 +481,16 @@ QByteArray GetImpl(Obj& obj, NavigationGetter getter, const ARGS&... args)
 ReactAppRequester::ReactAppRequester(
 	std::shared_ptr<const ISettings>                     settings,
 	std::shared_ptr<const Flibrary::ICollectionProvider> collectionProvider,
-	std::shared_ptr<const Flibrary::IDatabaseController> databaseController,
+	std::shared_ptr<const Flibrary::IDatabaseProvider>   databaseProvider,
 	std::shared_ptr<const ICoverCache>                   coverCache,
 	std::shared_ptr<Flibrary::IAnnotationController>     annotationController
 )
-	: m_impl(std::move(settings), std::move(collectionProvider), std::move(databaseController), std::move(coverCache), std::move(annotationController))
+	: m_impl(std::move(settings), std::move(collectionProvider), std::move(databaseProvider), std::move(coverCache), std::move(annotationController))
 {
 }
 
 ReactAppRequester::~ReactAppRequester() = default;
 
-#define OPDS_GET_BOOKS_API_ITEM(NAME)                                                                                                                                                                          \
-	QByteArray ReactAppRequester::NAME(const Parameters &parameters) const { return GetImpl(*m_impl, &Impl::NAME, parameters); }
+#define OPDS_GET_BOOKS_API_ITEM(NAME) QByteArray ReactAppRequester::NAME(const Parameters &parameters) const { return GetImpl(*m_impl, &Impl::NAME, parameters); }
 OPDS_GET_BOOKS_API_ITEMS_X_MACRO
 #undef OPDS_GET_BOOKS_API_ITEM

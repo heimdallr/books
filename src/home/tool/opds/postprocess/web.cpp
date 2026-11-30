@@ -1,3 +1,4 @@
+#include <mutex>
 #include <ranges>
 
 #include <QBuffer>
@@ -6,6 +7,7 @@
 #include <QTextStream>
 
 #include "fnd/FindPair.h"
+#include "fnd/ISettings.h"
 #include "fnd/ScopedCall.h"
 
 #include "interface/INoSqlRequester.h"
@@ -16,7 +18,6 @@
 #include "interface/logic/IAnnotationController.h"
 #include "interface/logic/ICollectionProvider.h"
 
-#include "settings/ISettings.h"
 #include "util/xml/SaxParser.h"
 #include "util/xml/XmlAttributes.h"
 #include "util/xml/XmlWriter.h"
@@ -427,9 +428,9 @@ public:
 		: ParserOpds(callback, stream, parameters, collectionProvider)
 		, m_readTemplate { CreateReadTemplate(settings) }
 		, m_converters { [&] {
-			const SettingsGroup group(settings, INoSqlRequester::CONVERTERS_ROOT);
-			return settings.GetGroups() | std::views::transform([&](const QString& item) {
-					   return settings.Get(QString("%1/%2").arg(item, INoSqlRequester::CONVERTER_TITLE)).toString();
+			const auto group = settings.CreateGroupSettings(INoSqlRequester::CONVERTERS_ROOT);
+			return group->GetGroups() | std::views::transform([&](const QString& item) {
+					   return group->Get(QString("%1/%2").arg(item, INoSqlRequester::CONVERTER_TITLE)).toString();
 				   })
 		         | std::ranges::to<QStringList>();
 		}() }

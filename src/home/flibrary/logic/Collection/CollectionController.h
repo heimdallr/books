@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
@@ -7,8 +8,6 @@
 #include "interface/logic/ILogicFactory.h"
 #include "interface/logic/ITaskQueue.h"
 #include "interface/ui/IUiFactory.h"
-
-#include "settings/ISettings.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -27,7 +26,7 @@ public:
 	~CollectionController() override;
 
 public: // ICollectionController
-	void                             AddCollection(const std::filesystem::path& inpxDir) override;
+	bool                             AddCollection(const std::filesystem::path& inpxDir) override;
 	void                             CreateCollection(const Collection& collection) override;
 	void                             RescanCollectionFolder() override;
 	void                             RemoveCollection() override;
@@ -42,7 +41,7 @@ public: // ICollectionController
 	[[nodiscard]] const Collection&  GetActiveCollection() const noexcept override;
 	[[nodiscard]] bool               ActiveCollectionExists() const noexcept override;
 	[[nodiscard]] QString            GetActiveCollectionId() const noexcept override;
-	[[nodiscard]] QStringList        GetCollectionStatistics(const IDatabaseUser& databaseUser, bool withAdditionalInfo) const override;
+	[[nodiscard]] QStringList        GetCollectionStatistics(DB::IDatabase& db, bool withAdditionalInfo) const override;
 	void                             SetActiveCollection(const QString& id) override;
 	bool                             OnInpxUpdateChecked(const Collection& updatedCollection) override;
 	void                             AllowDestructiveOperation(bool value) override;

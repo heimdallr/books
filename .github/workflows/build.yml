@@ -18,6 +18,11 @@ on:
         required: true
         default: true
         type: boolean
+      coverage:
+        description: Test coverage
+        required: true
+        default: true
+        type: boolean
 
   push:
     branches: [ develop, master ]
@@ -43,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: ubuntu:22.04
+      options: --dns 8.8.8.8 --dns 1.1.1.1
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}/.ci/Qt
@@ -71,6 +77,8 @@ jobs:
             cmake \
             dpkg-dev \
             file \
+            binutils \
+            gcc-12 \
             g++-14 \
             libdbus-1-dev \
             libegl1-mesa-dev \
@@ -88,7 +96,6 @@ jobs:
             libxkbcommon-dev \
             libxkbcommon-x11-0 \
             ninja-build \
-            p7zip-full \
             python3 \
             python3-pip \
             xvfb
@@ -145,50 +152,26 @@ jobs:
           done
           exit 1
 
-      - name: Locate Qt and 7-Zip
+      - name: Locate Qt
         run: |
           qt_config="$(find "${QT_ROOT}" -path '*/lib/cmake/Qt6/Qt6Config.cmake' -print -quit)"
           test -n "${qt_config}"
           qt_prefix="${qt_config%/lib/cmake/Qt6/Qt6Config.cmake}"
-          p7zip_library="$(find /usr/lib -name 7z.so -print -quit)"
-          test -n "${p7zip_library}"
           printf 'QT_PREFIX=%s\n' "${qt_prefix}" >> "${GITHUB_ENV}"
-          printf 'P7ZIP_DIR=%s\n' "$(dirname "${p7zip_library}")" >> "${GITHUB_ENV}"
+          echo "qt_prefix: ${qt_prefix}"
 
       - name: Prepare Conan profile
         run: |
           cp .github/conan/gcc14_x86_64_Release src/ext/scripts/conan/profiles/gcc14_x86_64_Release
 
       - name: Restore Conan packages
+        id: conan-cache
         uses: actions/cache@v6
         with:
           path: ~/.conan2
           key: ${{ runner.os }}-ubuntu-22.04-x86_64-conan-${{ env.CONAN_VERSION }}-${{ hashFiles('src/home/script/conan/conanfile.py', '.github/conan/*') }}
           restore-keys: |
             ${{ runner.os }}-ubuntu-22.04-x86_64-conan-${{ env.CONAN_VERSION }}-
-
-      - name: Seed Conan source fallback
-        run: |
-          source_cache="${HOME}/.conan2/sources"
-          source_sha256="fff1ffcf2b0da84d308a14de513a1aa23d4e9aa3464d17e64b9714bfdd0bbfb6"
-          source_file="${source_cache}/s/${source_sha256}"
-          global_conf="${HOME}/.conan2/global.conf"
-
-          mkdir -p "$(dirname "${source_file}")"
-          if [ -f "${global_conf}" ]; then
-            sed -i '/^core\.sources:download_cache=/d' "${global_conf}"
-          fi
-          printf 'core.sources:download_cache=%s\n' "${source_cache}" >> "${global_conf}"
-
-          if [ ! -f "${source_file}" ]; then
-            curl --fail --silent --show-error --location \
-              --retry 3 --retry-all-errors --connect-timeout 30 \
-              --output "${source_file}.tmp" \
-              https://github.com/tukaani-project/xz/releases/download/v5.8.3/xz-5.8.3.tar.xz
-            printf '%s  %s\n' "${source_sha256}" "${source_file}.tmp" | \
-              sha256sum --check -
-            mv "${source_file}.tmp" "${source_file}"
-          fi
 
       - name: Configure and build
         env:
@@ -199,10 +182,16 @@ jobs:
           cmake -S . -B build/linux -G Ninja \
             -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
             -DQt6_DIR="${QT_PREFIX}/lib/cmake/Qt6" \
-            -D7zip_BIN_DIR="${P7ZIP_DIR}" \
             -DCPACK_GENERATOR=TXZ \
             -DNPM_EXECUTABLE="$NPM_PATH"
           cmake --build build/linux --config "${BUILD_TYPE}" --parallel 2
+
+      - name: Run Unit tests
+        run: LD_LIBRARY_PATH="${GITHUB_WORKSPACE}/build/linux/lib:${LD_LIBRARY_PATH}" ctest --test-dir build/linux --output-on-failure -C Release
+
+      - name: Cleanup conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*"
 
       - name: Package and smoke test
         env:
@@ -221,7 +210,6 @@ jobs:
           cmake -S . -B build/linux -G Ninja \
             -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
             -DQt6_DIR="${QT_PREFIX}/lib/cmake/Qt6" \
-            -D7zip_BIN_DIR="${P7ZIP_DIR}" \
             -DCPACK_GENERATOR=DEB \
             -DNPM_EXECUTABLE="$NPM_PATH"
           cpack --config build/linux/CPackConfig.cmake \
@@ -269,7 +257,7 @@ jobs:
             qt_major_version: 6
             qt_additional: -m qthttpserver qtimageformats qtwebsockets
             qt_build: win64_msvc2022_64
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}\.ci\Qt
@@ -360,47 +348,64 @@ jobs:
             $config.FullName -Parent) -Parent) -Parent) -Parent
           "QT_PREFIX=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Match Conan profile to the runner compiler
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vsPath = & $vswhere -latest -products '*' `
-            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-            -property installationPath
-          if (-not $vsPath) {
-            throw 'Visual Studio C++ tools were not found.'
-          }
-
-          $versionFile = Join-Path $vsPath.Trim() `
-            'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
-          $toolsetVersion = (Get-Content $versionFile).Trim()
-          $toolsetMinor = [int]$toolsetVersion.Split('.')[1]
-          $conanCompiler = if ($toolsetMinor -ge 40) { '194' } else { '193' }
-          $compiler = Join-Path $vsPath.Trim() `
-            "VC\Tools\MSVC\$toolsetVersion\bin\Hostx64\x64\cl.exe"
-          if (-not (Test-Path $compiler)) {
-            throw 'MSVC compiler was not found.'
-          }
-          $compilerForConan = $compiler.Replace('\', '/')
-          $profile = 'src/ext/scripts/conan/profiles/msvc2022_x86_64_Release'
-          (Get-Content $profile) `
-            -replace '^compiler.version=.*', "compiler.version=$conanCompiler" |
-            Set-Content $profile
-          @(
-            '[conf]'
-            "tools.build:compiler_executables={`"c`": `"$compilerForConan`", `"cpp`": `"$compilerForConan`"}"
-          ) | Add-Content $profile
-          "MSVC_COMPILER=$compiler" | Out-File `
-            -FilePath $env:GITHUB_ENV -Append
-          Select-String '^compiler.version=' $profile
+      - name: Prepare Conan profile
+        run: cp .github/conan/msvc2026_x86_64_Release src/ext/scripts/conan/profiles/msvc2026_x86_64_Release
 
       - name: Restore Conan packages
+        id: conan-cache
         uses: actions/cache@v6
         with:
           path: ~/.conan2
           key: ${{ runner.os }}-x86_64-conan-${{ env.CONAN_VERSION }}-${{ hashFiles('src/home/script/conan/conanfile.py', 'src/ext/scripts/conan/profiles/*') }}
           restore-keys: |
             ${{ runner.os }}-x86_64-conan-${{ env.CONAN_VERSION }}-
+            
+      - name: Pin MSVC 2026 (195) toolset for Conan
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPaths = & $vswhere -all -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+
+          if (-not $vsPaths) {
+            throw 'Visual Studio C++ tools were not found.'
+          }
+          
+          Write-Host "vsPaths: $vsPaths"
+
+          $toolsetDir = $vsPaths | ForEach-Object {
+            $msvcRoot = Join-Path $_.Trim() 'VC\Tools\MSVC'
+            if (Test-Path $msvcRoot) {
+              Get-ChildItem -Path $msvcRoot -Directory -Filter '14.5*'
+            }
+          } | Sort-Object Name -Descending | Select-Object -First 1
+
+          Write-Host "toolsetDir: $toolsetDir"
+
+          if (-not $toolsetDir) {
+            throw 'MSVC 2026 toolset (14.5x / 195) was not found on the runner.'
+          }
+
+          $toolsetVersion = $toolsetDir.Name
+          $compiler = Join-Path $toolsetDir.FullName 'bin\Hostx64\x64\cl.exe'
+          if (-not (Test-Path $compiler)) {
+            throw "MSVC compiler cl.exe was not found at $compiler"
+          }
+
+          $compilerForConan = $compiler.Replace('\', '/')
+          $profile = 'src/ext/scripts/conan/profiles/msvc2026_x86_64_Release'
+
+          @(
+            '[conf]'
+            "tools.build:compiler_executables={`"c`": `"$compilerForConan`", `"cpp`": `"$compilerForConan`"}"
+          ) | Add-Content $profile
+
+          "MSVC_COMPILER=$compiler" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "MSVC_TOOLSET_VERSION=$toolsetVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          Write-Host "Pinned toolset: $toolsetVersion ($compiler)"
+          Get-Content $profile
 
       - name: Configure and build
         shell: pwsh
@@ -412,28 +417,43 @@ jobs:
           if (-not $vsPath) {
             throw 'Visual Studio C++ tools were not found.'
           }
-          $devShell = Join-Path $vsPath.Trim() `
-            'Common7\Tools\Launch-VsDevShell.ps1'
-          & $devShell -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          $compiler = $env:MSVC_COMPILER
-          $compilerDir = Split-Path $compiler -Parent
-          $env:Path = "$compilerDir;$env:Path"
-          $NPM_PATH = (where.exe npm | Select-Object -First 1)
+
+          $vcvars = Join-Path $vsPath.Trim() 'VC\Auxiliary\Build\vcvarsall.bat'
+          $envLines = cmd.exe /c "`"$vcvars`" x64 -vcvars_ver=$env:MSVC_TOOLSET_VERSION && set"
+          if ($LASTEXITCODE -ne 0) {
+            throw "vcvarsall.bat failed with exit code $LASTEXITCODE"
+          }
+
+          foreach ($line in $envLines) {
+            if ($line -match '^([^=]+)=(.*)$') {
+              [System.Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+            }
+          }
+
+          $compilerCmake = $env:MSVC_COMPILER.Replace('\', '/')
+          $NPM_PATH = (Get-Command npm.cmd).Source
           Write-Host "Found npm at: $NPM_PATH"
+          Write-Host "Using cl.exe: $(Get-Command cl.exe | Select-Object -ExpandProperty Source)"
 
           cmake -S . -B build/windows `
             -G Ninja `
             "-DCMAKE_BUILD_TYPE=$env:BUILD_TYPE" `
-            "-DCMAKE_C_COMPILER=$compiler" `
-            "-DCMAKE_CXX_COMPILER=$compiler" `
-            -DCONAN_PROFILE=msvc2022_x86_64 `
-            -DQT_MAJOR_VERSION=${{ matrix.qt_major_version }} `
+            "-DCMAKE_C_COMPILER=$compilerCmake" `
+            "-DCMAKE_CXX_COMPILER=$compilerCmake" `
+            "-DCONAN_PROFILE=msvc2026_x86_64" `
+            "-DQT_MAJOR_VERSION=${{ matrix.qt_major_version }}" `
             "-DQt${{ matrix.qt_major_version }}_DIR=$env:QT_PREFIX/lib/cmake/Qt${{ matrix.qt_major_version }}" `
-            "-D7zip_BIN_DIR=C:/Program Files/7-Zip" `
-            -DCPACK_GENERATOR=ZIP `
-            "-DNPM_EXECUTABLE=${NPM_PATH}.cmd"
-          cmake --build build/windows `
-            --config $env:BUILD_TYPE --parallel 2
+            "-DCPACK_GENERATOR=ZIP" `
+            "-DNPM_EXECUTABLE=$NPM_PATH"
+
+          cmake --build build/windows --config $env:BUILD_TYPE --parallel 2
+
+      - name: Run Unit tests
+        run: ctest --test-dir build/windows --output-on-failure -C Release
+
+      - name: Cleanup conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*"
 
       - name: Package and smoke test
         shell: pwsh
@@ -601,6 +621,7 @@ jobs:
           grep '^compiler.version=' "${profile}"
 
       - name: Restore Conan packages
+        id: conan-cache
         uses: actions/cache@v6
         with:
           path: ~/.conan2
@@ -624,6 +645,23 @@ jobs:
             ./build-mac.sh
           (cd "${artifact_dir}" && shasum -a 256 FLibrary-*.dmg > SHA256SUMS)
 
+      - name: Run Unit tests        
+        run: |
+          BUILD_DIR="${GITHUB_WORKSPACE}/build/macos-${{ matrix.arch }}"
+          P7ZIP_SO="$(brew --prefix p7zip)/lib/p7zip/7z.so"
+
+          find "$BUILD_DIR" -path "*/CMakeFiles" -prune -o -type f -perm +111 -print | while read -r bin_file; do
+            parent_dir="$(dirname "$(dirname "$bin_file")")"
+            mkdir -p "$parent_dir/Frameworks"
+            ln -sf "$P7ZIP_SO" "$parent_dir/Frameworks/7z.so"
+          done
+
+          ctest --test-dir "$BUILD_DIR" --output-on-failure -C Release
+
+      - name: Cleanup conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*"
+
       - name: Upload macOS DMG
         uses: actions/upload-artifact@v7
         with:
@@ -632,3 +670,173 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 2
+
+  coverage:
+    name: Test coverage
+    if: ${{ inputs.coverage || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu:22.04
+      options: --dns 8.8.8.8 --dns 1.1.1.1
+    timeout-minutes: 240
+    env:
+      QT_ROOT: ${{ github.workspace }}/.ci/Qt
+    steps:
+      - name: Bootstrap Ubuntu 22.04 container
+        run: |
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            ca-certificates \
+            curl \
+            git \
+            gnupg \
+            software-properties-common
+
+      - name: Check out sources and submodules
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Install system build dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          add-apt-repository --yes ppa:ubuntu-toolchain-r/test
+          apt-get update
+          apt-get install --yes --no-install-recommends \
+            cmake \
+            dpkg-dev \
+            file \
+            binutils \
+            gcc-12 \
+            g++-14 \
+            libdbus-1-dev \
+            libegl1-mesa-dev \
+            libfontconfig1 \
+            libgl1-mesa-dev \
+            libgtk-3-0 \
+            libwayland-dev \
+            libxcb-cursor0 \
+            libxcb-icccm4 \
+            libxcb-image0 \
+            libxcb-keysyms1 \
+            libxcb-render-util0 \
+            libxcb-shape0 \
+            libxcb-xinerama0 \
+            libxkbcommon-dev \
+            libxkbcommon-x11-0 \
+            ninja-build \
+            python3 \
+            python3-pip \
+            xvfb \
+            gcovr
+          python3 -m pip install \
+            "aqtinstall==${AQT_VERSION}" \
+            "conan==${CONAN_VERSION}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+
+      - name: Get NodeJS cache directory
+        id: npm-cache-dir
+        shell: bash
+        run: echo "dir=$(npm config get cache)" >> $GITHUB_OUTPUT
+                  
+      - name: Restore NodeJS
+        id: nodejs-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.npm-cache-dir.outputs.dir }}
+          key: ${{ runner.os }}-ubuntu-22.04-x86_64-node-${{ env.NODE_VERSION }}
+
+      - name: Install NodeJS
+        if: steps.nodejs-cache.outputs.cache-hit != 'true'
+        run: |
+          npm install --save npm react react-dom
+        
+      - name: Restore Qt
+        id: qt-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.QT_ROOT }}
+          key: ${{ runner.os }}-ubuntu-22.04-x86_64-qt-${{ env.QT_VERSION }}-http-image-wayland-websockets
+
+      - name: Install Qt
+        if: steps.qt-cache.outputs.cache-hit != 'true'
+        run: |
+          for mirror in \
+            "https://ftp.fau.de/qtproject/" \
+            "https://mirror.netcologne.de/qtproject/" \
+            "https://mirrors.ukfast.co.uk/sites/qt.io/"; do
+            rm -rf "${QT_ROOT}"
+            echo "Installing Qt from ${mirror}"
+            if aqt install-qt linux desktop "${QT_VERSION}" linux_gcc_64 \
+              -O "${QT_ROOT}" \
+              --base "${mirror}" \
+              --timeout 30 \
+              -m qthttpserver qtimageformats qtwaylandcompositor qtwebsockets; then
+              exit 0
+            fi
+          done
+          exit 1
+
+      - name: Locate Qt
+        run: |
+          qt_config="$(find "${QT_ROOT}" -path '*/lib/cmake/Qt6/Qt6Config.cmake' -print -quit)"
+          test -n "${qt_config}"
+          qt_prefix="${qt_config%/lib/cmake/Qt6/Qt6Config.cmake}"
+          printf 'QT_PREFIX=%s\n' "${qt_prefix}" >> "${GITHUB_ENV}"
+          echo "qt_prefix: ${qt_prefix}"
+
+      - name: Prepare Conan profile
+        run: cp .github/conan/gcc14_x86_64_Debug src/ext/scripts/conan/profiles/gcc14_x86_64_Debug
+
+      - name: Restore Conan packages
+        id: conan-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.conan2
+          key: ${{ runner.os }}-ubuntu-22.04-x86_64-conan-${{ env.CONAN_VERSION }}-debug-${{ hashFiles('src/home/script/conan/conanfile.py', '.github/conan/*') }}
+          restore-keys: |
+            ${{ runner.os }}-ubuntu-22.04-x86_64-conan-${{ env.CONAN_VERSION }}-debug-
+
+      - name: Configure and build
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: |
+          NPM_PATH=$(which npm)
+          cmake -S . -B build/linux -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DENABLE_COVERAGE=ON \
+            -DQt6_DIR="${QT_PREFIX}/lib/cmake/Qt6" \
+            -DCPACK_GENERATOR=TXZ \
+            -DNPM_EXECUTABLE="$NPM_PATH"
+          cmake --build build/linux --config Debug --parallel 2
+
+      - name: Run Unit tests
+        run: LD_LIBRARY_PATH="${GITHUB_WORKSPACE}/build/linux/lib:${LD_LIBRARY_PATH}" ctest --test-dir build/linux --output-on-failure -C Debug
+
+      - name: Cleanup conan cache
+        if: steps.conan-cache.outputs.cache-hit != 'true'
+        run: conan cache clean "*"
+
+      - name: Generate coverage report
+        run: |
+          gcovr --root . \
+                --gcov-executable gcov-14 \
+                --filter "src/home/" \
+                --filter "src/ext/foundation/" \
+                --exclude ".*/unit-tests/.*" \
+                --exclude-unreachable-branches \
+                --gcov-ignore-parse-errors \
+                --xml-pretty --output coverage.xml
+
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml

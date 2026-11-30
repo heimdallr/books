@@ -1,15 +1,14 @@
 #pragma once
 
+#include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
 #include "interface/logic/ICollectionController.h"
-#include "interface/logic/IDatabaseUser.h"
+#include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/ILogicFactory.h"
 #include "interface/logic/IReaderController.h"
 #include "interface/ui/IUiFactory.h"
-
-#include "settings/ISettings.h"
 
 class QString;
 
@@ -33,7 +32,7 @@ public:
 		std::shared_ptr<ISettings>                  settings,
 		std::shared_ptr<ICollectionController>      collectionController,
 		std::shared_ptr<IUiFactory>                 uiFactory,
-		std::shared_ptr<IDatabaseUser>              databaseUser
+		std::shared_ptr<const IDatabaseProvider>    databaseProvider
 	);
 	~ReaderController() override;
 

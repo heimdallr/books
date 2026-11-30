@@ -16,7 +16,7 @@
 #include "constants/SettingsConstant.h"
 #include "logic/IAnnotationController.h"
 #include "logic/ICollectionProvider.h"
-#include "logic/IDatabaseUser.h"
+#include "logic/IDatabaseProvider.h"
 #include "logic/IFilterProvider.h"
 #include "logic/ILogicFactory.h"
 #include "logic/IMenuCustomizer.h"
@@ -280,7 +280,7 @@ SCRIPT_CONTROLLER_TEMPLATE_MACRO_ITEMS_X_MACRO
 
 QString Collection::GetDatabase() const
 {
-	return Util::ToAbsolutePath(m_database);
+	return m_database.contains("?mode=memory&") ? m_database : Util::ToAbsolutePath(m_database);
 }
 
 QString Collection::GetFolder() const
@@ -356,7 +356,7 @@ void ILogicFactory::FillScriptTemplate(DB::IDatabase& db, QString& scriptTemplat
 								 }) | std::ranges::to<std::unordered_map>());
 }
 
-QString IDatabaseUser::GetDatabaseVersionStatement()
+QString IDatabaseProvider::GetDatabaseVersionStatement()
 {
 	return QString("insert or replace into Settings(SettingID, SettingValue) values(%1, %2)").arg(static_cast<int>(Key::DatabaseVersion)).arg(Constant::FlibraryDatabaseVersionNumber);
 }
@@ -481,6 +481,7 @@ constexpr IFilterProvider::FilteredNavigation FILTERED_NAVIGATION_DESCRIPTION[] 
 		{ NavigationMode::Archives   , Loc::Archives    , &IModelProvider::CreateFilterListModel },
 		{ NavigationMode::Languages  , Loc::Languages   , &IModelProvider::CreateFilterListModel, LANGUAGES, LANGUAGE_ID, &Binder<DB::ICommand, std::string>::Bind, &Binder<DB::IQuery, std::string>::Bind },
 		{ NavigationMode::Groups     , Loc::Groups      , &IModelProvider::CreateFilterListModel },
+		{ NavigationMode::Favorites  , Loc::Favorites   , &IModelProvider::CreateFilterListModel },
 		{ NavigationMode::Search     , Loc::Search      , &IModelProvider::CreateFilterListModel },
 		{ NavigationMode::Reviews    , Loc::Reviews     , &IModelProvider::CreateFilterListModel },
 		{ NavigationMode::AlreadyRead, Loc::AlreadyRead , &IModelProvider::CreateFilterListModel },

@@ -5,7 +5,6 @@
 #include <QBuffer>
 #include <QByteArray>
 #include <QDir>
-#include <QEventLoop>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QUrl>
@@ -22,7 +21,6 @@
 #include "interface/localization.h"
 #include "interface/logic/IAnnotationController.h"
 #include "interface/logic/ICollectionProvider.h"
-#include "interface/logic/IDatabaseController.h"
 
 #include "genre/Genre.h"
 #include "logic/data/DataItem.h"
@@ -444,6 +442,7 @@ constexpr NavigationDescription NAVIGATION_DESCRIPTION[] {
 	{ Loc::Archives ,  FOLDER_COUNT,  FOLDER_JOIN_PARAMETERS,  FOLDER_JOIN_SELECT,  FOLDER_SELECT,         nullptr,  FOLDER_COUNT_STARTS_WITH,             nullptr,  FOLDER_SELECT_SINGLE,              nullptr,  FOLDER_CONTENT  },
 	{ Loc::Languages },
 	{ Loc::Groups   ,       nullptr,   GROUP_JOIN_PARAMETERS,   GROUP_JOIN_SELECT,   GROUP_SELECT },
+	{ Loc::Favorites },
 	{ Loc::Search },
 	{ Loc::Reviews },
 	{ Loc::AlreadyRead },
@@ -807,7 +806,7 @@ public:
 	Impl(
 		std::shared_ptr<const ISettings>                             settings,
 		std::shared_ptr<const Flibrary::ICollectionProvider>         collectionProvider,
-		std::shared_ptr<const Flibrary::IDatabaseController>         databaseController,
+		std::shared_ptr<const Flibrary::IDatabaseProvider>           databaseProvider,
 		std::shared_ptr<const Flibrary::IAuthorAnnotationController> authorAnnotationController,
 		std::shared_ptr<const Flibrary::IFilterProvider>             filterProvider,
 		std::shared_ptr<const Flibrary::IBookExtractor>              bookExtractor,
@@ -817,7 +816,7 @@ public:
 	)
 		: m_settings { std::move(settings) }
 		, m_collectionProvider { std::move(collectionProvider) }
-		, m_databaseController { std::move(databaseController) }
+		, m_databaseProvider { std::move(databaseProvider) }
 		, m_authorAnnotationController { std::move(authorAnnotationController) }
 		, m_filterProvider { std::move(filterProvider) }
 		, m_bookExtractor { std::move(bookExtractor) }
@@ -835,7 +834,8 @@ public:
 
 	Node GetRoot(const QString& root, const Parameters& parameters) const
 	{
-		const auto db = m_databaseController->GetDatabase(true);
+		const auto dbPtr = m_databaseProvider->GetDatabase();
+		auto&      db    = *dbPtr;
 
 		static constexpr std::pair<Flibrary::NavigationMode, const char*> navigationTypes[] {
 #define OPDS_INVOKER_ITEM(NAME) { Flibrary::NavigationMode::NAME, Loc::NAME },
@@ -843,7 +843,7 @@ public:
 #undef OPDS_INVOKER_ITEM
 		};
 
-		auto head = GetHead(ROOT, GetTitle(*db, *this, parameters, { .defaultTitle = m_collectionProvider->GetActiveCollection().name }), root, CreateSelf(root, "", parameters));
+		auto head = GetHead(ROOT, GetTitle(db, *this, parameters, { .defaultTitle = m_collectionProvider->GetActiveCollection().name }), root, CreateSelf(root, "", parameters));
 
 		const auto join = GetJoin(parameters);
 
@@ -866,7 +866,7 @@ public:
 			const auto childCount = head.children.size();
 			for (const auto& dbStatQueryText : dbStatQueryTextItems)
 			{
-				const auto query = db->CreateQuery(FilterQueryText(dbStatQueryText));
+				const auto query = db.CreateQuery(FilterQueryText(dbStatQueryText));
 				query->Execute();
 				assert(!query->Eof());
 				const auto* id = query->Get<const char*>(0);
@@ -878,7 +878,7 @@ public:
 				if (childCount == head.children.size())
 					return GetBooks(root, parameters);
 
-				const auto query = db->CreateQuery(FilterQueryText(QString(BOOK_DESCRIPTION.count).arg(join)));
+				const auto query = db.CreateQuery(FilterQueryText(QString(BOOK_DESCRIPTION.count).arg(join)));
 				query->Execute();
 				assert(!query->Eof());
 
@@ -889,7 +889,7 @@ public:
 
 		if (!parameters.contains(Loc::Groups))
 		{
-			for (const auto query = db->CreateQuery(FilterQueryText(QString(GROUPS_SELECT).arg(join))); const auto& rec : *query)
+			for (const auto query = db.CreateQuery(FilterQueryText(QString(GROUPS_SELECT).arg(join))); const auto& rec : *query)
 			{
 				auto       p  = parameters;
 				const auto id = QString("%1/%2").arg(Loc::Groups).arg(p[Loc::Groups] = rec.Get<const char*>(0));
@@ -902,7 +902,7 @@ public:
 
 	Node GetBooks(const QString& root, const Parameters& parameters) const
 	{
-		const auto db = m_databaseController->GetDatabase(true);
+		const auto db = m_databaseProvider->GetDatabase();
 
 		auto head = GetHead(BOOKS, GetTitle(*db, *this, parameters, {}), root, CreateSelf(root, BOOKS, parameters));
 		FoldNavigation(head.children, root, parameters, BOOK_DESCRIPTION);
@@ -920,7 +920,6 @@ public:
 		Node head;
 
 		AnnotationControllerObserver::Request(*m_annotationController, parameters.at(BOOKS), [&](const Flibrary::IAnnotationController::IDataProvider& dataProvider) {
-			const auto  db   = m_databaseController->GetDatabase(true);
 			const auto& book = dataProvider.GetBook();
 
 			head = GetHead(book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
@@ -1026,7 +1025,7 @@ public:
 		const auto n = head.children.size();
 
 		{
-			const auto db   = m_databaseController->GetDatabase(true);
+			const auto db   = m_databaseProvider->GetDatabase();
 			auto       ones = [&] {
 				const auto query = db->CreateQuery(FilterQueryText(queryText), terms);
 				return *query | std::views::transform([](auto& item) {
@@ -1115,7 +1114,7 @@ public:
 
 	void Init() const
 	{
-		const auto db = m_databaseController->GetDatabase();
+		const auto db = m_databaseProvider->GetDatabaseWritable();
 		BookView::Create(*db, *m_settings, *m_filterProvider);
 	}
 
@@ -1165,7 +1164,7 @@ public:
 private: // INavigationProvider
 	Node GetNavigationMain(const QString& root, const Parameters& parameters, const NavigationDescription& d) const override
 	{
-		const auto db   = m_databaseController->GetDatabase(true);
+		const auto db   = m_databaseProvider->GetDatabase();
 		auto       head = GetHead(d.type, GetTitle(*db, *this, parameters, { .additionalTitle = Loc::Tr(Loc::NAVIGATION, d.type) }), root, CreateSelf(root, d.type, parameters));
 		FoldNavigation(head.children, root, parameters, d);
 
@@ -1182,7 +1181,8 @@ private: // INavigationProvider
 	template <typename T, typename DBCodeType>
 	Node GetNavigationT(const QString& root, const Parameters& parameters, const NavigationDescription& d) const
 	{
-		const auto db = m_databaseController->GetDatabase(true);
+		const auto dbPtr = m_databaseProvider->GetDatabase();
+		auto&      db    = *dbPtr;
 
 		auto join = [&] {
 			auto p = parameters;
@@ -1195,11 +1195,11 @@ private: // INavigationProvider
 
 		std::unordered_set<typename T::CodeType> itemsWithBooks;
 		if (!parameters.empty() && (parameters.size() > 1 || parameters.begin()->first != d.type))
-			db->CreateQuery(FilterQueryText(QString(d.selectEqual).arg(join)))->ForEach([&](const auto& rec) {
+			db.CreateQuery(FilterQueryText(QString(d.selectEqual).arg(join)))->ForEach([&](const auto& rec) {
 				itemsWithBooks.emplace(rec.template Get<DBCodeType>(0));
 			});
 
-		auto  rootItem   = T::Load(*db, itemsWithBooks);
+		auto  rootItem   = T::Load(db, itemsWithBooks);
 		auto* parentItem = &rootItem;
 		if (const auto it = parameters.find(d.type); it != parameters.end())
 			parentItem = T::Find(parentItem, ToItemCode<typename T::CodeType>(it->second));
@@ -1212,7 +1212,7 @@ private: // INavigationProvider
 		TitleHelper titleHelper { .defaultTitle = Loc::Tr(Loc::NAVIGATION, d.type) };
 		if (!parameters.contains(d.type))
 			titleHelper.additionalTitle = titleHelper.defaultTitle;
-		auto head = GetHead(d.type, GetTitle(*db, *this, parameters, std::move(titleHelper)), root, CreateSelf(root, d.type, parameters));
+		auto head = GetHead(d.type, GetTitle(db, *this, parameters, std::move(titleHelper)), root, CreateSelf(root, d.type, parameters));
 
 		Parameters typedParameters = parameters;
 		typedParameters.erase(STARTS);
@@ -1224,7 +1224,7 @@ private: // INavigationProvider
 				if (!childItem.children.empty())
 					return std::make_pair(QString(d.type), GetContent(childItem));
 
-				const auto query = db->CreateQuery(FilterQueryText(QString(d.content).arg(join)));
+				const auto query = db.CreateQuery(FilterQueryText(QString(d.content).arg(join)));
 				query->Execute(childItem.code);
 				assert(!query->Eof());
 				return std::make_pair(QString {}, Tr(BOOKS_COUNTER).arg(query->template Get<int>(0)));
@@ -1257,7 +1257,8 @@ private: // IQueryTextFilter
 private:
 	void FoldNavigation(Node::Children& children, const QString& root, const Parameters& parameters, const NavigationDescription& d) const
 	{
-		const auto db = m_databaseController->GetDatabase(true);
+		const auto dbPtr = m_databaseProvider->GetDatabase();
+		auto&      db    = *dbPtr;
 
 		QStringList                                       equal;
 		std::map<QString, QString>                        ones;
@@ -1271,7 +1272,7 @@ private:
 		const auto countTotal = [&] {
 			const auto [startsWithLike, escape] = PrepareForLike(startsWithGlobal);
 			const auto queryText                = QString(d.countStartsWith).arg(escape).arg(join);
-			const auto query                    = db->CreateQuery(FilterQueryText(queryText));
+			const auto query                    = db.CreateQuery(FilterQueryText(queryText));
 			query->Bind(":starts", startsWithGlobal);
 			query->Bind(":starts_like", startsWithLike);
 			query->Execute();
@@ -1280,7 +1281,7 @@ private:
 		}();
 
 		const auto selectOne = [&](const QString& queryText, const std::vector<std::pair<QString, QString>>& params) {
-			const auto query = db->CreateQuery(FilterQueryText(queryText));
+			const auto query = db.CreateQuery(FilterQueryText(queryText));
 			for (const auto& [key, value] : params)
 				query->Bind(key.toStdString(), value);
 
@@ -1308,7 +1309,7 @@ private:
 			const auto selectStarts = [&](const auto startsWith) {
 				const auto [startsWithLike, escape] = PrepareForLike(startsWith);
 				const auto queryText                = QString(d.startsWith).arg(escape).arg(join);
-				const auto query                    = db->CreateQuery(FilterQueryText(queryText));
+				const auto query                    = db.CreateQuery(FilterQueryText(queryText));
 				query->Bind(":length", startsWith.length() + 1);
 				query->Bind(":starts", startsWith.toStdString());
 				query->Bind(":starts_like", startsWithLike.toStdString());
@@ -1359,7 +1360,7 @@ private:
 
 		Parameters typedParameters = parameters;
 		typedParameters.erase(STARTS);
-		d.writeEntries(children, root, std::move(typedParameters), d, *db, *this, std::move(join), std::move(ones));
+		d.writeEntries(children, root, std::move(typedParameters), d, db, *this, std::move(join), std::move(ones));
 	}
 
 	ptrdiff_t GetMaxResultSize() const
@@ -1377,7 +1378,7 @@ private:
 private:
 	std::shared_ptr<const ISettings>                             m_settings;
 	std::shared_ptr<const Flibrary::ICollectionProvider>         m_collectionProvider;
-	std::shared_ptr<const Flibrary::IDatabaseController>         m_databaseController;
+	std::shared_ptr<const Flibrary::IDatabaseProvider>           m_databaseProvider;
 	std::shared_ptr<const Flibrary::IAuthorAnnotationController> m_authorAnnotationController;
 	std::shared_ptr<const Flibrary::IFilterProvider>             m_filterProvider;
 	std::shared_ptr<const Flibrary::IBookExtractor>              m_bookExtractor;
@@ -1393,7 +1394,7 @@ namespace {
 Requester::Requester(
 	std::shared_ptr<const ISettings>                             settings,
 	std::shared_ptr<const Flibrary::ICollectionProvider>         collectionProvider,
-	std::shared_ptr<const Flibrary::IDatabaseController>         databaseController,
+	std::shared_ptr<const Flibrary::IDatabaseProvider>           databaseProvider,
 	std::shared_ptr<const Flibrary::IAuthorAnnotationController> authorAnnotationController,
 	std::shared_ptr<const Flibrary::IFilterProvider>             filterProvider,
 	std::shared_ptr<const Flibrary::IBookExtractor>              bookExtractor,
@@ -1404,7 +1405,7 @@ Requester::Requester(
 	: m_impl(
 		  std::move(settings),
 		  std::move(collectionProvider),
-		  std::move(databaseController),
+		  std::move(databaseProvider),
 		  std::move(authorAnnotationController),
 		  std::move(filterProvider),
 		  std::move(bookExtractor),
@@ -1436,14 +1437,13 @@ QByteArray Requester::GetBookText(const QString& root, const Parameters& paramet
 	return m_impl->GetBookText(root, parameters);
 }
 
-#define OPDS_INVOKER_ITEM(NAME)                                                                                                                                                                                \
-	QByteArray Requester::Get##NAME(const QString &root, const Parameters &parameters) const {                                                                                                                 \
-		return m_impl->GetImpl(&Impl::GetNavigation, ContentType::Navigation, std::cref(root), std::cref(parameters), Flibrary::NavigationMode::NAME);                                                         \
+#define OPDS_INVOKER_ITEM(NAME)                                                                                                                        \
+	QByteArray Requester::Get##NAME(const QString &root, const Parameters &parameters) const {                                                         \
+		return m_impl->GetImpl(&Impl::GetNavigation, ContentType::Navigation, std::cref(root), std::cref(parameters), Flibrary::NavigationMode::NAME); \
 	}
 OPDS_NAVIGATION_ITEMS_X_MACRO
 #undef OPDS_INVOKER_ITEM
 
-#define OPDS_INVOKER_ITEM(NAME)                                                                                                                                                                                \
-	QByteArray Requester::Get##NAME(const QString &root, const Parameters &parameters) const { return m_impl->GetImpl(&Impl::Get##NAME, ContentType::NAME, std::cref(root), std::cref(parameters)); }
+#define OPDS_INVOKER_ITEM(NAME) QByteArray Requester::Get##NAME(const QString &root, const Parameters &parameters) const { return m_impl->GetImpl(&Impl::Get##NAME, ContentType::NAME, std::cref(root), std::cref(parameters)); }
 OPDS_ADDITIONAL_ITEMS_X_MACRO
 #undef OPDS_INVOKER_ITEM
