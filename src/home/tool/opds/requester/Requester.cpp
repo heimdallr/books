@@ -79,6 +79,8 @@ constexpr auto FIRST                   = QT_TRANSLATE_NOOP("Requester", "<< << T
 constexpr auto PREVIOUS                = QT_TRANSLATE_NOOP("Requester", "<< Back");
 constexpr auto NEXT                    = QT_TRANSLATE_NOOP("Requester", "Forward >>");
 constexpr auto LAST                    = QT_TRANSLATE_NOOP("Requester", "To end >> >>");
+constexpr auto ALL_AUTHORS_BOOKS       = QT_TRANSLATE_NOOP("Requester", "All books by %1");
+constexpr auto ALL_SERIES_BOOKS        = QT_TRANSLATE_NOOP("Requester", R"(All books in "%1")");
 
 constexpr auto BOOK                    = "BookInfo";
 constexpr auto ENTRY                   = "entry";
@@ -963,6 +965,33 @@ public:
 			const auto format = QFileInfo(book.GetRawData(Flibrary::BookItem::Column::FileName)).suffix();
 			entry.children.emplace_back("dc:language", book.GetRawData(Flibrary::BookItem::Column::Lang));
 			entry.children.emplace_back("dc:format", format);
+			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
+			{
+				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Authors, authorItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_AUTHORS_BOOKS).arg(authorItem->GetRawData(Flibrary::AuthorItem::Column::Name)) } }
+				);
+			}
+
+			for (size_t i = 0, sz = dataProvider.GetSeries().GetChildCount(); i < sz; ++i)
+			{
+				const auto& seriesItem = dataProvider.GetSeries().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Series, seriesItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_SERIES_BOOKS).arg(seriesItem->GetRawData()) } }
+				);
+			}
 			entry.children.emplace_back(
 				"link",
 				QString {
