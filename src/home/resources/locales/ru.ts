@@ -298,6 +298,10 @@
         <translation>Обновлено:</translation>
     </message>
     <message>
+        <source>WebDownload</source>
+        <translation>Скачивания</translation>
+    </message>
+    <message>
         <source>cover</source>
         <translation>Обложка</translation>
     </message>
@@ -5662,6 +5666,10 @@ Try again?</source>
     <message>
         <source>To end &gt;&gt; &gt;&gt;</source>
         <translation>В конец &gt;&gt; &gt;&gt;</translation>
+    </message>
+    <message>
+        <source>Total number of books downloaded: %1</source>
+        <translation>Скачано книг: %1</translation>
     </message>
 </context>
 <context>
