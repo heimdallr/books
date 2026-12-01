@@ -5606,6 +5606,14 @@ Try again?</source>
         <translation></translation>
     </message>
     <message>
+        <source>All books by %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>All books in &quot;%1&quot;</source>
+        <translation></translation>
+    </message>
+    <message>
         <source>Authors found for the request &quot;%1&quot;: %2</source>
         <translation></translation>
     </message>

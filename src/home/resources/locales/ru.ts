@@ -2751,17 +2751,6 @@ Try again?</source>
     </message>
 </context>
 <context>
-    <name>HomeCompa::Flibrary::FastFilterWidget</name>
-    <message>
-        <source>Deselect all</source>
-        <translation type="vanished">Снять выделение</translation>
-    </message>
-    <message>
-        <source>Select all</source>
-        <translation type="vanished">Выделить всё</translation>
-    </message>
-</context>
-<context>
     <name>HomeCompa::Flibrary::MigrateWindow</name>
     <message>
         <source>The database migration process is in progress...</source>
@@ -5629,6 +5618,14 @@ Try again?</source>
     <message>
         <source>&lt;&lt; Back</source>
         <translation>&lt;&lt; Назад</translation>
+    </message>
+    <message>
+        <source>All books by %1</source>
+        <translation>Все книги %1</translation>
+    </message>
+    <message>
+        <source>All books in &quot;%1&quot;</source>
+        <translation>Все книги &quot;%1&quot;</translation>
     </message>
     <message>
         <source>Authors found for the request &quot;%1&quot;: %2</source>

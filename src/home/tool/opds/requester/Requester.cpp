@@ -79,6 +79,8 @@ constexpr auto FIRST                   = QT_TRANSLATE_NOOP("Requester", "<< << T
 constexpr auto PREVIOUS                = QT_TRANSLATE_NOOP("Requester", "<< Back");
 constexpr auto NEXT                    = QT_TRANSLATE_NOOP("Requester", "Forward >>");
 constexpr auto LAST                    = QT_TRANSLATE_NOOP("Requester", "To end >> >>");
+constexpr auto ALL_AUTHORS_BOOKS       = QT_TRANSLATE_NOOP("Requester", "All books by %1");
+constexpr auto ALL_SERIES_BOOKS        = QT_TRANSLATE_NOOP("Requester", R"(All books in "%1")");
 
 constexpr auto BOOK                    = "BookInfo";
 constexpr auto ENTRY                   = "entry";
@@ -223,7 +225,7 @@ constexpr auto BOOK_CONTENT    = R"(
 select 
 	(select a.LastName || coalesce(' ' || nullif(substr(a.FirstName, 1, 1), '') || '.' || coalesce(nullif(substr(a.middleName, 1, 1), '') || '.', ''), '')
 		from Authors a
-		join Author_List al on al.AuthorID = a.AuthorID and al.BookID = b.BookID ORDER BY a.ROWID ASC LIMIT 1
+		join Author_List al on al.AuthorID = a.AuthorID and al.BookID = b.BookID ORDER BY al.OrdNum ASC LIMIT 1
 	), s.SeriesTitle, sl.SeqNumber
 	from Books_View_Opds b
 	left join Series_List sl on sl.BookID = b.BookID
@@ -336,6 +338,8 @@ Util::XmlWriter& operator<<(Util::XmlWriter& writer, const Node& node)
 	std::ranges::for_each(node.attributes, [&](const auto& item) {
 		writer.WriteAttribute(item.first, item.second);
 	});
+	if (!node.author.isEmpty())
+		writer.Guard(u"author")->Guard(u"name")->WriteCharacters(node.author);
 	writer.WriteCharacters(node.value);
 	std::ranges::for_each(node.children, [&](const auto& item) {
 		writer << item;
@@ -355,9 +359,10 @@ QString GetHref(const QString& root, const QString& path, const IRequester::Para
 
 std::vector<Node> GetStandardNodes(QString id, QString title)
 {
+	id.replace('/', ':').prepend("tag:");
 	return std::vector<Node> {
 		{ "updated", QDateTime::currentDateTime().toUTC().toString("yyyy-MM-ddThh:mm:ssZ") },
-		{      "id",                                                         std::move(id) },
+		{      "id",                                                          id.toLower() },
 		{     TITLE,                                                      std::move(title) },
 	};
 }
@@ -588,8 +593,6 @@ Node GetHead(QString id, QString title, QString root, QString self)
 	};
 }
 
-// Join parameters come straight from the http request and are substituted into the query text,
-// so only integer ids and plain genre codes (e.g. "0.001.003") are let through; anything else matches nothing
 QString ToJoinValue(const NavigationDescription& item, const QString& value)
 {
 	if (std::string_view(item.type) == Loc::Genres)
@@ -922,13 +925,15 @@ public:
 		AnnotationControllerObserver::Request(*m_annotationController, parameters.at(BOOKS), [&](const Flibrary::IAnnotationController::IDataProvider& dataProvider) {
 			const auto& book = dataProvider.GetBook();
 
-			head = GetHead(book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
+			auto id = QString("%1/%2").arg(BOOKS, book.GetId());
+
+			head = GetHead(id, book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
 
 			const auto strategyCreator = FindSecond(ANNOTATION_CONTROLLER_STRATEGY_CREATORS, root.toStdString().data(), PszComparer {});
 			const auto strategy        = strategyCreator(*m_settings);
 			auto       annotation      = m_annotationController->CreateAnnotation(dataProvider, *strategy);
 
-			auto& entry = WriteEntry(head.children, root, "", parameters, book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
+			auto& entry = WriteEntry(head.children, root, "", parameters, id, book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
 			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
 			{
 				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
@@ -958,6 +963,33 @@ public:
 			const auto format = QFileInfo(book.GetRawData(Flibrary::BookItem::Column::FileName)).suffix();
 			entry.children.emplace_back("dc:language", book.GetRawData(Flibrary::BookItem::Column::Lang));
 			entry.children.emplace_back("dc:format", format);
+			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
+			{
+				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Authors, authorItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_AUTHORS_BOOKS).arg(authorItem->GetRawData(Flibrary::AuthorItem::Column::Name)) } }
+				);
+			}
+
+			for (size_t i = 0, sz = dataProvider.GetSeries().GetChildCount(); i < sz; ++i)
+			{
+				const auto& seriesItem = dataProvider.GetSeries().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Series, seriesItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_SERIES_BOOKS).arg(seriesItem->GetRawData()) } }
+				);
+			}
 			entry.children.emplace_back(
 				"link",
 				QString {
