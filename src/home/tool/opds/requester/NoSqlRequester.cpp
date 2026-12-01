@@ -11,6 +11,11 @@
 
 #include "fnd/ScopedCall.h"
 
+#include "database/interface/ICommand.h"
+#include "database/interface/IDatabase.h"
+#include "database/interface/ITransaction.h"
+
+#include "interface/constants/ExportStat.h"
 #include "interface/localization.h"
 
 #include "util/AnnotationControllerObserver.h"
@@ -27,7 +32,8 @@ using namespace HomeCompa;
 
 namespace {
 
-constexpr auto EXPORT_ENCODING_KEY = "Preferences/Export/Encoding/web";
+constexpr auto EXPORT_ENCODING_KEY         = "Preferences/Export/Encoding/web";
+constexpr auto ENABLE_DOWNLOAD_HISTORY_KEY = "Preferences/opds/history/enabled";
 
 QByteArray Decompress(const QString& path, const QString& archive, const QString& fileName, const bool restoreImages, const ISettings& settings)
 {
@@ -82,6 +88,7 @@ struct NoSqlRequester::Impl
 	std::shared_ptr<ISettings>                           settings;
 	std::shared_ptr<const Flibrary::ICollectionProvider> collectionProvider;
 	std::shared_ptr<const Flibrary::IBookExtractor>      bookExtractor;
+	std::shared_ptr<const Flibrary::IDatabaseProvider>   databaseProvider;
 	std::shared_ptr<const ICoverCache>                   coverCache;
 	std::shared_ptr<Flibrary::IAnnotationController>     annotationController;
 
@@ -105,7 +112,7 @@ struct NoSqlRequester::Impl
 		return result;
 	}
 
-	std::tuple<QString, QString, QByteArray> GetBook(const QString& bookId, bool restoreImages, const IRequester::Parameters& parameters) const
+	std::tuple<QString, QString, QByteArray> GetBook(const QString& bookId, bool restoreImages, const IRequester::Parameters& parameters, const Flibrary::ExportStat::Type exportStat) const
 	{
 		auto book           = bookExtractor->GetExtractedBook(bookId);
 		auto outputFileName = bookExtractor->GetFileName(book);
@@ -127,6 +134,17 @@ struct NoSqlRequester::Impl
 		auto data = Decompress(collectionProvider->GetActiveCollection().GetFolder(), book.folder, book.file, restoreImages, *settingsCopy);
 
 		Convert(outputFileName, data, GetProfileRoot(*settings, IRequester::GetParameter(parameters, CONVERTER_PROFILE)));
+
+		if (!data.isEmpty() && settings->Get(ENABLE_DOWNLOAD_HISTORY_KEY, false))
+		{
+			databaseProvider->ExecuteWritable({ "write export statistics", [exportStat, bookId](DB::IDatabaseWritable& db) {
+												   const auto tr = db.CreateTransaction();
+												   tr->CreateCommand(Flibrary::ExportStat::INSERT_QUERY)->Execute(bookId, exportStat);
+												   tr->Commit();
+												   return [](size_t) {
+												   };
+											   } });
+		}
 
 		const QFileInfo fileInfo(outputFileName);
 		const QFileInfo bookFileInfo(book.file);
@@ -190,10 +208,11 @@ NoSqlRequester::NoSqlRequester(
 	std::shared_ptr<ISettings>                            settings,
 	std::shared_ptr<const Flibrary::ICollectionProvider>  collectionProvider,
 	std::shared_ptr<const Flibrary::IBookExtractor>       bookExtractor,
+	std::shared_ptr<const Flibrary::IDatabaseProvider>    databaseProvider,
 	std::shared_ptr<const ICoverCache>                    coverCache,
 	std::shared_ptr<Flibrary::IAnnotationController>      annotationController
 )
-	: m_impl { logicFactory, std::move(settings), std::move(collectionProvider), std::move(bookExtractor), std::move(coverCache), std::move(annotationController) }
+	: m_impl { logicFactory, std::move(settings), std::move(collectionProvider), std::move(bookExtractor), std::move(databaseProvider), std::move(coverCache), std::move(annotationController) }
 {
 }
 
@@ -211,13 +230,19 @@ QByteArray NoSqlRequester::GetCoverThumbnail(const QString& bookId) const
 
 std::pair<QString, QByteArray> NoSqlRequester::GetBook(const QString& bookId, const bool restoreImages, const IRequester::Parameters& parameters) const
 {
-	auto [_, title, data] = m_impl->GetBook(bookId, restoreImages, parameters);
+	auto [_, title, data] = m_impl->GetBook(bookId, restoreImages, parameters, Flibrary::ExportStat::Type::Read);
 	return std::make_pair(title, std::move(data));
 }
 
-std::pair<QString, QByteArray> NoSqlRequester::GetBookZip(const QString& bookId, const bool restoreImages, const IRequester::Parameters& parameters) const
+std::pair<QString, QByteArray> NoSqlRequester::GetBookForDownload(const QString& bookId, const bool restoreImages, const IRequester::Parameters& parameters) const
 {
-	auto [fileName, title, data] = m_impl->GetBook(bookId, restoreImages, parameters);
+	auto [_, title, data] = m_impl->GetBook(bookId, restoreImages, parameters, Flibrary::ExportStat::Type::WebDownload);
+	return std::make_pair(title, std::move(data));
+}
+
+std::pair<QString, QByteArray> NoSqlRequester::GetBookForDownloadZip(const QString& bookId, const bool restoreImages, const IRequester::Parameters& parameters) const
+{
+	auto [fileName, title, data] = m_impl->GetBook(bookId, restoreImages, parameters, Flibrary::ExportStat::Type::WebDownload);
 	data                         = Compress(data, std::move(fileName));
 	return std::make_pair(QFileInfo(title).fileName() + ".zip", std::move(data));
 }

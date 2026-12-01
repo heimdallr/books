@@ -27,10 +27,11 @@ public:
 public:
 	virtual ~INoSqlRequester() = default;
 
-	virtual QByteArray                     GetCover(const QString& bookId) const                                                                             = 0;
-	virtual QByteArray                     GetCoverThumbnail(const QString& bookId) const                                                                    = 0;
-	virtual std::pair<QString, QByteArray> GetBook(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const    = 0;
-	virtual std::pair<QString, QByteArray> GetBookZip(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const = 0;
+	virtual QByteArray                     GetCover(const QString& bookId) const                                                                                        = 0;
+	virtual QByteArray                     GetCoverThumbnail(const QString& bookId) const                                                                               = 0;
+	virtual std::pair<QString, QByteArray> GetBook(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const               = 0;
+	virtual std::pair<QString, QByteArray> GetBookForDownload(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const    = 0;
+	virtual std::pair<QString, QByteArray> GetBookForDownloadZip(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const = 0;
 
 	static QString GetProfileRoot(const ISettings& settings, const QString& profileTitle);
 };

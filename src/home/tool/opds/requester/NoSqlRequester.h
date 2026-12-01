@@ -9,6 +9,7 @@
 #include "interface/logic/IAnnotationController.h"
 #include "interface/logic/IBookExtractor.h"
 #include "interface/logic/ICollectionProvider.h"
+#include "interface/logic/IDatabaseProvider.h"
 
 namespace HomeCompa::Opds {
 
@@ -22,6 +23,7 @@ public:
 		std::shared_ptr<ISettings>                            settings,
 		std::shared_ptr<const Flibrary::ICollectionProvider>  collectionProvider,
 		std::shared_ptr<const Flibrary::IBookExtractor>       bookExtractor,
+		std::shared_ptr<const Flibrary::IDatabaseProvider>    databaseProvider,
 		std::shared_ptr<const ICoverCache>                    coverCache,
 		std::shared_ptr<Flibrary::IAnnotationController>      annotationController
 	);
@@ -31,7 +33,8 @@ private:
 	QByteArray                     GetCover(const QString& bookId) const override;
 	QByteArray                     GetCoverThumbnail(const QString& bookId) const override;
 	std::pair<QString, QByteArray> GetBook(const QString& bookId, bool restoreImages, const IRequester::Parameters& parameters) const override;
-	std::pair<QString, QByteArray> GetBookZip(const QString& bookId, bool restoreImages, const IRequester::Parameters& parameters) const override;
+	std::pair<QString, QByteArray> GetBookForDownload(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const override;
+	std::pair<QString, QByteArray> GetBookForDownloadZip(const QString& bookId, bool restoreImages = true, const IRequester::Parameters& parameters = {}) const override;
 
 private:
 	struct Impl;
