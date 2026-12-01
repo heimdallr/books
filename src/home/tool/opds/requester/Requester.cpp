@@ -336,6 +336,8 @@ Util::XmlWriter& operator<<(Util::XmlWriter& writer, const Node& node)
 	std::ranges::for_each(node.attributes, [&](const auto& item) {
 		writer.WriteAttribute(item.first, item.second);
 	});
+	if (!node.author.isEmpty())
+		writer.Guard(u"author")->Guard(u"name")->WriteCharacters(node.author);
 	writer.WriteCharacters(node.value);
 	std::ranges::for_each(node.children, [&](const auto& item) {
 		writer << item;
