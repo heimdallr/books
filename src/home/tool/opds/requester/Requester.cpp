@@ -593,8 +593,6 @@ Node GetHead(QString id, QString title, QString root, QString self)
 	};
 }
 
-// Join parameters come straight from the http request and are substituted into the query text,
-// so only integer ids and plain genre codes (e.g. "0.001.003") are let through; anything else matches nothing
 QString ToJoinValue(const NavigationDescription& item, const QString& value)
 {
 	if (std::string_view(item.type) == Loc::Genres)
