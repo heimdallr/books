@@ -832,6 +832,7 @@ jobs:
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
                 --exclude ".*/unit-tests/.*" \
+                --exclude ".*/mock/.*" \
                 --exclude-unreachable-branches \
                 --exclude-throw-branches \
                 --gcov-ignore-parse-errors \
