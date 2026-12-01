@@ -429,6 +429,7 @@ private:
 #undef OPDS_INVOKER_ITEM
 			{ nullptr, &IRequester::GetRoot },
 			{ "search", &IRequester::Search },
+			{ "History", &IRequester::GetHistory },
 			{ "read", &IRequester::GetBookText },
 		};
 
