@@ -429,6 +429,7 @@ private:
 #undef OPDS_INVOKER_ITEM
 			{ nullptr, &IRequester::GetRoot },
 			{ "search", &IRequester::Search },
+			{ "History", &IRequester::GetHistory },
 			{ "read", &IRequester::GetBookText },
 		};
 
@@ -511,15 +512,15 @@ private:
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_DATA_COMPACT).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBook, value, false, true);
+			return GetBook(request, &INoSqlRequester::GetBookForDownload, value, false, true);
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_DATA).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBook, value, true, true);
+			return GetBook(request, &INoSqlRequester::GetBookForDownload, value, true, true);
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_ZIP).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBookZip, value, true, false);
+			return GetBook(request, &INoSqlRequester::GetBookForDownloadZip, value, true, false);
 		});
 	}
 

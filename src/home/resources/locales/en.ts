@@ -298,6 +298,10 @@
         <translation>Updated:</translation>
     </message>
     <message>
+        <source>WebDownload</source>
+        <translation>Downloads</translation>
+    </message>
+    <message>
         <source>cover</source>
         <translation>Cover</translation>
     </message>
@@ -5647,6 +5651,10 @@ Try again?</source>
     </message>
     <message>
         <source>To end &gt;&gt; &gt;&gt;</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>Total number of books downloaded: %1</source>
         <translation></translation>
     </message>
 </context>

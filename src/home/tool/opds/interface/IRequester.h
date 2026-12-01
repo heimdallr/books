@@ -30,6 +30,7 @@ public:
 	virtual ~IRequester()                                                                   = default;
 	virtual void       Init() const                                                         = 0;
 	virtual QByteArray Search(const QString& root, const Parameters& parameters) const      = 0;
+	virtual QByteArray GetHistory(const QString& root, const Parameters& parameters) const  = 0;
 	virtual QByteArray GetBookText(const QString& root, const Parameters& parameters) const = 0;
 
 #define OPDS_INVOKER_ITEM(NAME) virtual QByteArray Get##NAME(const QString &root, const Parameters &parameters) const = 0;
