@@ -357,9 +357,10 @@ QString GetHref(const QString& root, const QString& path, const IRequester::Para
 
 std::vector<Node> GetStandardNodes(QString id, QString title)
 {
+	id.replace('/', ':').prepend("tag:");
 	return std::vector<Node> {
 		{ "updated", QDateTime::currentDateTime().toUTC().toString("yyyy-MM-ddThh:mm:ssZ") },
-		{      "id",                                                         std::move(id) },
+		{      "id",                                                          id.toLower() },
 		{     TITLE,                                                      std::move(title) },
 	};
 }
@@ -924,13 +925,15 @@ public:
 		AnnotationControllerObserver::Request(*m_annotationController, parameters.at(BOOKS), [&](const Flibrary::IAnnotationController::IDataProvider& dataProvider) {
 			const auto& book = dataProvider.GetBook();
 
-			head = GetHead(book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
+			auto id = QString("%1/%2").arg(BOOKS, book.GetId());
+
+			head = GetHead(id, book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
 
 			const auto strategyCreator = FindSecond(ANNOTATION_CONTROLLER_STRATEGY_CREATORS, root.toStdString().data(), PszComparer {});
 			const auto strategy        = strategyCreator(*m_settings);
 			auto       annotation      = m_annotationController->CreateAnnotation(dataProvider, *strategy);
 
-			auto& entry = WriteEntry(head.children, root, "", parameters, book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
+			auto& entry = WriteEntry(head.children, root, "", parameters, id, book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
 			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
 			{
 				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
