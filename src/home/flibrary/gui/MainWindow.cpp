@@ -1039,7 +1039,15 @@ private:
 
 	void SetupActionsNavigation()
 	{
-		const auto createAction = [this](const NavigationMode navigationMode, const char* name) {
+		const auto visibleActions = m_navigationViewController->GetModeNames() | std::views::keys | std::views::transform([](const char* item) {
+										return QString { item };
+									})
+		                          | std::views::common | std::ranges::to<std::unordered_set>();
+
+		const auto createAction = [&](const NavigationMode navigationMode, const char* name) {
+			if (!visibleActions.contains(name))
+				return;
+
 			auto* action = m_ui.menuNavigation->addAction(QIcon(QString(":/icons/mode/%1.svg").arg(name).toLower()), Loc::Tr(Loc::NAVIGATION, name));
 			action->setObjectName(QString("%1_isActive").arg(name));
 			action->setCheckable(true);
