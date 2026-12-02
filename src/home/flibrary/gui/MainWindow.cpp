@@ -674,7 +674,9 @@ private: // ITreeViewController::IObserver
 		m_currentNavigationMode = static_cast<NavigationMode>(index);
 		m_ui.leftWidget->setVisible(!IsOneOf(m_currentNavigationMode, NavigationMode::AlreadyRead, NavigationMode::History, NavigationMode::AllBooks));
 
-		for (auto* action : m_ui.menuNavigation->actions())
+		for (auto* action : m_ui.menuNavigation->actions() | std::views::filter([this](const QAction* item) {
+								return !IsOneOf(item, m_ui.actionNavigationUndo, m_ui.actionNavigationRedo);
+							}))
 		{
 			const auto isCurrentMode = action->property(NAVIGATION_ACTION_ID_PROPERTY).value<NavigationMode>() == m_currentNavigationMode;
 			SignalBlocker(action)->setChecked(isCurrentMode);
