@@ -28,6 +28,7 @@
 #include "util/FunctorExecutionForwarder.h"
 #include "util/SortString.h"
 
+#include "Constant.h"
 #include "log.h"
 
 using namespace HomeCompa;
@@ -173,10 +174,10 @@ struct ModeDescriptor;
 class INavigationFilter // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
-	virtual ~INavigationFilter()                             = default;
-	virtual bool Stub(const ModeDescriptor&) const           = 0;
-	virtual bool IsRecordExists(const ModeDescriptor&) const = 0;
-	virtual bool IsFolderExists(const ModeDescriptor&) const = 0;
+	virtual ~INavigationFilter()                               = default;
+	virtual bool Stub(const ModeDescriptor&) const             = 0;
+	virtual bool IsRecordExists(const ModeDescriptor&) const   = 0;
+	virtual bool IsFolderNotEmpty(const ModeDescriptor&) const = 0;
 };
 
 class IContextMenuProvider // NOLINT(cppcoreguidelines-special-member-functions)
@@ -299,7 +300,7 @@ constexpr std::pair<const char*, ModeDescriptor> MODE_DESCRIPTORS[] {
 	 &IContextMenuHandler::OnCreateNewSearchTriggered,
 	 &IContextMenuHandler::OnRemoveSearchTriggered }                                                                                                                     },
 
-	{      Loc::Reviews,                     { ViewMode::Tree, &IModelProvider::CreateTreeModel, NavigationMode::Reviews, &INavigationFilter::IsFolderExists, "reviews" } },
+	{      Loc::Reviews,        { ViewMode::Tree, &IModelProvider::CreateTreeModel, NavigationMode::Reviews, &INavigationFilter::IsFolderNotEmpty, Inpx::REVIEWS_FOLDER } },
 	{  Loc::AlreadyRead,
 	 { ViewMode::List,
 	 &IModelProvider::CreateListModel,
@@ -578,10 +579,13 @@ private: // INavigationFilter
 		return query->Get<int>(0) != 0;
 	}
 
-	bool IsFolderExists(const ModeDescriptor& descriptor) const override
+	bool IsFolderNotEmpty(const ModeDescriptor& descriptor) const override
 	{
-		return descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()
-		    && QDir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter).exists();
+		if (!(descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()))
+			return false;
+
+		const QDir dir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter);
+		return dir.exists() && !dir.isEmpty();
 	}
 
 private: // IContextMenuProvider

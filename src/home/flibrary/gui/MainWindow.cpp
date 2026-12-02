@@ -674,7 +674,9 @@ private: // ITreeViewController::IObserver
 		m_currentNavigationMode = static_cast<NavigationMode>(index);
 		m_ui.leftWidget->setVisible(!IsOneOf(m_currentNavigationMode, NavigationMode::AlreadyRead, NavigationMode::History, NavigationMode::AllBooks));
 
-		for (auto* action : m_ui.menuNavigation->actions())
+		for (auto* action : m_ui.menuNavigation->actions() | std::views::filter([this](const QAction* item) {
+								return !IsOneOf(item, m_ui.actionNavigationUndo, m_ui.actionNavigationRedo);
+							}))
 		{
 			const auto isCurrentMode = action->property(NAVIGATION_ACTION_ID_PROPERTY).value<NavigationMode>() == m_currentNavigationMode;
 			SignalBlocker(action)->setChecked(isCurrentMode);
@@ -1039,7 +1041,15 @@ private:
 
 	void SetupActionsNavigation()
 	{
-		const auto createAction = [this](const NavigationMode navigationMode, const char* name) {
+		const auto visibleActions = m_navigationViewController->GetModeNames() | std::views::keys | std::views::transform([](const char* item) {
+										return QString { item };
+									})
+		                          | std::views::common | std::ranges::to<std::unordered_set>();
+
+		const auto createAction = [&](const NavigationMode navigationMode, const char* name) {
+			if (!visibleActions.contains(name))
+				return;
+
 			auto* action = m_ui.menuNavigation->addAction(QIcon(QString(":/icons/mode/%1.svg").arg(name).toLower()), Loc::Tr(Loc::NAVIGATION, name));
 			action->setObjectName(QString("%1_isActive").arg(name));
 			action->setCheckable(true);

@@ -305,7 +305,7 @@ TEST_F(UserDataControllerTest, RestoreMHL)
 	EXPECT_CALL(*uiFactory, GetOpenFileName).WillOnce(testing::Return(QString { ":/0001/user_data.mhlud2" }));
 
 	bool done = false;
-	userDataController->Restore([&](const bool ok, const QString& ) {
+	userDataController->Restore([&](const bool ok, const QString&) {
 		EXPECT_TRUE(ok);
 		done = true;
 	});
