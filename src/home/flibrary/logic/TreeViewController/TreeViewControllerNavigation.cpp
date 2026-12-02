@@ -581,8 +581,11 @@ private: // INavigationFilter
 
 	bool IsFolderNotEmpty(const ModeDescriptor& descriptor) const override
 	{
-		return descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()
-		    && QDir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter).exists();
+		if (!(descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()))
+			return false;
+
+		const QDir dir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter);
+		return dir.exists() && !dir.isEmpty();
 	}
 
 private: // IContextMenuProvider
