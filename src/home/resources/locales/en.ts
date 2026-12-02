@@ -1312,6 +1312,10 @@ Restart now?</source>
         <translation>Astrology</translation>
     </message>
     <message>
+        <source>auto_biography</source>
+        <translation>Autobiographies</translation>
+    </message>
+    <message>
         <source>auto_business</source>
         <translation>Auto business</translation>
     </message>

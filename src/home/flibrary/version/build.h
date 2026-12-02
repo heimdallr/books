@@ -1,1 +1,1 @@
-constexpr int BUILD_NUMBER = 24536;
+constexpr int BUILD_NUMBER = 24540;

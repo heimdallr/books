@@ -1323,6 +1323,10 @@ Restart now?</source>
         <translation>Астрология</translation>
     </message>
     <message>
+        <source>auto_biography</source>
+        <translation>Автобиографии</translation>
+    </message>
+    <message>
         <source>auto_business</source>
         <translation>Автодело</translation>
     </message>
