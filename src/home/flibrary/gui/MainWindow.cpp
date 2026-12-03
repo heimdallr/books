@@ -349,6 +349,7 @@ class MainWindow::Impl final
     : Util::GeometryRestorable
     , Util::GeometryRestorableObserver
     , ICollectionsObserver
+    , ILocaleController::IObserver
     , ILineOption::IObserver
     , IAlphabetPanel::IObserver
     , ITreeViewController::IObserver
@@ -374,7 +375,7 @@ public:
 		std::shared_ptr<IAnnotationController>          annotationController,
 		std::shared_ptr<AnnotationWidget>               annotationWidget,
 		std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-		std::shared_ptr<LocaleController>               localeController,
+		std::shared_ptr<ILocaleController>              localeController,
 		std::shared_ptr<ILogController>                 logController,
 		std::shared_ptr<QWidget>                        progressBar,
 		std::shared_ptr<QStyledItemDelegate>            logItemDelegate,
@@ -592,6 +593,12 @@ private: // ICollectionsObserver
 		m_collectionToRecreate = std::nullopt;
 	}
 
+private: // ILocaleController::IObserver
+	void OnLocalChanged() override
+	{
+		Reboot();
+	}
+
 private: // plog::IAppender
 	void write(const plog::Record& record) override
 	{
@@ -773,7 +780,7 @@ private:
 		m_ui.booksWidget->layout()->addWidget(m_booksWidget.get());
 		m_ui.booksWidget->layout()->addWidget(m_progressBar.get());
 
-		if (m_localeController->Setup(*m_ui.menuLanguage); m_ui.menuLanguage->actions().size() < 2)
+		if (m_localeController->SetupLanguageMenu(*m_ui.menuLanguage); m_ui.menuLanguage->actions().size() < 2)
 			delete m_ui.menuLanguage;
 
 		m_ui.logView->setModel(m_logController->GetModel());
@@ -1376,9 +1383,6 @@ private:
 
 		ConnectActionsSettingsSearch();
 
-		connect(m_localeController.get(), &LocaleController::LocaleChanged, &m_self, [&] {
-			Reboot();
-		});
 		connect(m_ui.actionFilters, &QAction::triggered, &m_self, [&] {
 			m_uiFactory->CreateFilterSettingsDialog()->exec();
 		});
@@ -1395,6 +1399,8 @@ private:
 		connect(m_ui.actionAllSettings, &QAction::triggered, &m_self, [&] {
 			m_uiFactory->CreateSettingsDialog()->exec();
 		});
+
+		m_localeController->RegisterObserver(this);
 	}
 
 	void ConnectActionsHelpView()
@@ -1975,7 +1981,7 @@ private:
 	PropagateConstPtr<IAnnotationController, std::shared_ptr>     m_annotationController;
 	PropagateConstPtr<AnnotationWidget, std::shared_ptr>          m_annotationWidget;
 	PropagateConstPtr<AuthorAnnotationWidget, std::shared_ptr>    m_authorAnnotationWidget;
-	PropagateConstPtr<LocaleController, std::shared_ptr>          m_localeController;
+	PropagateConstPtr<ILocaleController, std::shared_ptr>         m_localeController;
 	PropagateConstPtr<ILogController, std::shared_ptr>            m_logController;
 	PropagateConstPtr<QWidget, std::shared_ptr>                   m_progressBar;
 	PropagateConstPtr<QStyledItemDelegate, std::shared_ptr>       m_logItemDelegate;
@@ -2035,7 +2041,7 @@ MainWindow::MainWindow(
 	std::shared_ptr<IAnnotationController>          annotationController,
 	std::shared_ptr<AnnotationWidget>               annotationWidget,
 	std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-	std::shared_ptr<LocaleController>               localeController,
+	std::shared_ptr<ILocaleController>              localeController,
 	std::shared_ptr<ILogController>                 logController,
 	std::shared_ptr<ProgressBar>                    progressBar,
 	std::shared_ptr<LogItemDelegate>                logItemDelegate,

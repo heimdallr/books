@@ -1,11 +1,10 @@
 #pragma once
 
-#include <QObject>
-
 #include "fnd/ISettings.h"
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
+#include "interface/ui/ILocaleController.h"
 #include "interface/ui/IUiFactory.h"
 
 class QMenu;
@@ -14,20 +13,18 @@ namespace HomeCompa::Flibrary {
 
 class IBooksModelControllerObserver;
 
-class LocaleController final : public QObject
+class LocaleController final : public ILocaleController
 {
 	NON_COPY_MOVABLE(LocaleController)
-	Q_OBJECT
-
-signals:
-	void LocaleChanged() const;
 
 public:
-	LocaleController(std::shared_ptr<ISettings> settings, std::shared_ptr<IUiFactory> uiFactory, QObject* parent = nullptr);
+	LocaleController(std::shared_ptr<ISettings> settings, std::shared_ptr<const IUiFactory> uiFactory);
 	~LocaleController() override;
 
-public:
-	void Setup(QMenu& menu);
+private: // ILocaleController
+	void SetupLanguageMenu(QMenu& menu) override;
+	void RegisterObserver(IObserver* observer) override;
+	void UnregisterObserver(IObserver* observer) override;
 
 private:
 	class Impl;

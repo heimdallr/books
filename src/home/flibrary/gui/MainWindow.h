@@ -19,6 +19,7 @@
 #include "interface/logic/IRecentOpenBookController.h"
 #include "interface/ui/IAlphabetPanel.h"
 #include "interface/ui/ILineOption.h"
+#include "interface/ui/ILocaleController.h"
 #include "interface/ui/IMainWindow.h"
 #include "interface/ui/IStyleApplierFactory.h"
 #include "interface/ui/IUiFactory.h"
@@ -27,7 +28,6 @@
 
 #include "AnnotationWidget.h"
 #include "AuthorAnnotationWidget.h"
-#include "LocaleController.h"
 #include "LogItemDelegate.h"
 #include "ProgressBar.h"
 
@@ -55,7 +55,7 @@ public:
 		std::shared_ptr<IAnnotationController>          annotationController,
 		std::shared_ptr<AnnotationWidget>               annotationWidget,
 		std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-		std::shared_ptr<LocaleController>               localeController,
+		std::shared_ptr<ILocaleController>               localeController,
 		std::shared_ptr<ILogController>                 logController,
 		std::shared_ptr<ProgressBar>                    progressBar,
 		std::shared_ptr<LogItemDelegate>                logItemDelegate,

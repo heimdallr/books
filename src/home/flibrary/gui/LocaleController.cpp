@@ -3,6 +3,8 @@
 #include <QActionGroup>
 #include <QMenu>
 
+#include "fnd/observable.h"
+
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
 
@@ -18,29 +20,29 @@ constexpr auto NAME = "name";
 
 }
 
-class LocaleController::Impl
+class LocaleController::Impl : public Observable<IObserver>
 {
 public:
-	explicit Impl(LocaleController& self, std::shared_ptr<ISettings> settings, std::shared_ptr<IUiFactory> uiFactory)
-		: m_self(self)
-		, m_settings(std::move(settings))
-		, m_uiFactory(std::move(uiFactory))
+	explicit Impl(LocaleController& self, std::shared_ptr<ISettings> settings, std::shared_ptr<const IUiFactory> uiFactory)
+		: m_self { self }
+		, m_settings { std::move(settings) }
+		, m_uiFactory { std::move(uiFactory) }
+		, m_locales { Loc::GetLocales(*m_settings) }
 	{
 		m_actionGroup.setExclusive(true);
 	}
 
-	void Setup(QMenu& menu)
+	void SetupLanguageMenu(QMenu& menu)
 	{
-		const auto locales = Loc::GetLocales();
-		if (locales.empty())
+		if (m_locales.empty())
 			return;
 
-		if (locales.size() == 1)
-			return Util::QStringWrapper::SetLocale(locales.front());
+		if (m_locales.size() == 1)
+			return Util::QStringWrapper::SetLocale(m_locales.front());
 
 		const auto currentLocale = Loc::GetLocale(*m_settings);
 		Util::QStringWrapper::SetLocale(currentLocale);
-		for (const auto* locale : locales)
+		for (const auto* locale : m_locales)
 		{
 			auto* action = menu.addAction(Loc::Tr(Loc::Ctx::LANG, locale), [&, locale] {
 				SetLocale(locale);
@@ -63,19 +65,19 @@ private:
 		m_settings->Set(Constant::Settings::LOCALE_KEY, locale);
 
 		if (m_uiFactory->ShowQuestion(Loc::Tr(Loc::Ctx::COMMON, Loc::CONFIRM_RESTART), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes)
-			emit m_self.LocaleChanged();
+			Perform(&IObserver::OnLocalChanged);
 	}
 
 private:
-	LocaleController&                              m_self;
-	PropagateConstPtr<ISettings, std::shared_ptr>  m_settings;
-	PropagateConstPtr<IUiFactory, std::shared_ptr> m_uiFactory;
-	QActionGroup                                   m_actionGroup { nullptr };
+	LocaleController&                             m_self;
+	PropagateConstPtr<ISettings, std::shared_ptr> m_settings;
+	std::shared_ptr<const IUiFactory>             m_uiFactory;
+	const std::vector<const char*>                m_locales;
+	QActionGroup                                  m_actionGroup { nullptr };
 };
 
-LocaleController::LocaleController(std::shared_ptr<ISettings> settings, std::shared_ptr<IUiFactory> uiFactory, QObject* parent)
-	: QObject(parent)
-	, m_impl(*this, std::move(settings), std::move(uiFactory))
+LocaleController::LocaleController(std::shared_ptr<ISettings> settings, std::shared_ptr<const IUiFactory> uiFactory)
+	: m_impl(*this, std::move(settings), std::move(uiFactory))
 {
 	PLOGV << "LocaleController created";
 }
@@ -85,9 +87,19 @@ LocaleController::~LocaleController()
 	PLOGV << "LocaleController destroyed";
 }
 
-void LocaleController::Setup(QMenu& menu)
+void LocaleController::SetupLanguageMenu(QMenu& menu)
 {
-	m_impl->Setup(menu);
+	m_impl->SetupLanguageMenu(menu);
+}
+
+void LocaleController::RegisterObserver(IObserver* observer)
+{
+	m_impl->Register(observer);
+}
+
+void LocaleController::UnregisterObserver(IObserver* observer)
+{
+	m_impl->Unregister(observer);
 }
 
 } // namespace HomeCompa::Flibrary
