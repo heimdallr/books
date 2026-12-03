@@ -7,6 +7,7 @@
 #include "fnd/memory.h"
 
 #include "interface/ui/IAlphabetPanel.h"
+#include "interface/ui/ILocaleController.h"
 #include "interface/ui/IUiFactory.h"
 
 namespace HomeCompa::Flibrary {
@@ -18,7 +19,7 @@ class AlphabetPanel final
 	NON_COPY_MOVABLE(AlphabetPanel)
 
 public:
-	AlphabetPanel(std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent = nullptr);
+	AlphabetPanel(const std::shared_ptr<ILocaleController>& localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent = nullptr);
 	~AlphabetPanel() override;
 
 private: // QWidget

@@ -106,7 +106,7 @@ class AlphabetPanel::Impl final
 	NON_COPY_MOVABLE(Impl)
 
 public:
-	Impl(QMainWindow& self, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
+	Impl(QMainWindow& self, const ILocaleController& localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
 		: GeometryRestorable(*this, settings, "AlphabetPanel")
 		, GeometryRestorableObserver(self)
 		, m_self { self }
@@ -123,13 +123,20 @@ public:
 		const auto      doc = QJsonDocument::fromJson(file.readAll(), &parseError);
 		assert(parseError.error == QJsonParseError::NoError && doc.isArray());
 
-		std::ranges::for_each(doc.array(), [this](const auto alphabetValue) {
+		const auto locales = localeController.GetLocales() | std::views::transform([](const char* item) {
+								 return QString { item };
+							 })
+		                   | std::views::common | std::ranges::to<std::unordered_set>();
+
+		std::ranges::for_each(doc.array(), [&](const auto alphabetValue) {
 			assert(alphabetValue.isObject());
 			const auto alphabetObject = alphabetValue.toObject();
-			AddToolBar(m_self, alphabetObject[ID_KEY].toString(), alphabetObject["data"].toString());
+			const auto locale         = alphabetObject[ID_KEY].toString();
+			if (locales.contains(locale))
+				AddToolBar(m_self, locale, alphabetObject["data"].toString());
 		});
 
-		const auto customIds = [this] {
+		const auto customIds = [&] {
 			QStringList                 ids;
 			const auto                  group = m_settings->CreateGroupSettings(GROUP_KEY);
 			std::unordered_set<QString> unique;
@@ -351,9 +358,9 @@ private:
 	Ui::AlphabetPanel                        m_ui;
 };
 
-AlphabetPanel::AlphabetPanel(std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent)
+AlphabetPanel::AlphabetPanel(const std::shared_ptr<ILocaleController>& localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent)
 	: QMainWindow(parent)
-	, m_impl(*this, std::move(uiFactory), std::move(settings))
+	, m_impl(*this, *localeController, std::move(uiFactory), std::move(settings))
 {
 }
 

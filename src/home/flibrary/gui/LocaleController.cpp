@@ -32,6 +32,11 @@ public:
 		m_actionGroup.setExclusive(true);
 	}
 
+	const std::vector<const char*>& GetLocales() const noexcept
+	{
+		return m_locales;
+	}
+
 	void SetupLanguageMenu(QMenu& menu)
 	{
 		if (m_locales.empty())
@@ -85,6 +90,11 @@ LocaleController::LocaleController(std::shared_ptr<ISettings> settings, std::sha
 LocaleController::~LocaleController()
 {
 	PLOGV << "LocaleController destroyed";
+}
+
+const std::vector<const char*>& LocaleController::GetLocales() const noexcept
+{
+	return m_impl->GetLocales();
 }
 
 void LocaleController::SetupLanguageMenu(QMenu& menu)
