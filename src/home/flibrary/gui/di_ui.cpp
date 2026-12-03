@@ -7,6 +7,7 @@
 
 #include "AlphabetPanel.h"
 #include "LineOption.h"
+#include "LocaleController.h"
 #include "MainWindow.h"
 #include "MigrateWindow.h"
 #include "UiFactory.h"
@@ -21,6 +22,7 @@ void DiUi(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermi
 	builder.registerType<MainWindow>().as<IMainWindow>().singleInstance();
 	builder.registerType<MigrateWindow>().as<IMigrateWindow>();
 	builder.registerType<AlphabetPanel>().as<IAlphabetPanel>();
+	builder.registerType<LocaleController>().as<ILocaleController>().singleInstance();
 
 	builder
 		.registerInstanceFactory([&](Hypodermic::ComponentContext& ctx) {
