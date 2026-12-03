@@ -19,7 +19,7 @@ class AlphabetPanel final
 	NON_COPY_MOVABLE(AlphabetPanel)
 
 public:
-	AlphabetPanel(const std::shared_ptr<ILocaleController>& localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent = nullptr);
+	AlphabetPanel(std::shared_ptr<const ILocaleController> localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent = nullptr);
 	~AlphabetPanel() override;
 
 private: // QWidget

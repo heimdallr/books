@@ -8,7 +8,6 @@
 #include <QTranslator>
 
 #include "fnd/ISettings.h"
-#include "fnd/algorithm.h"
 
 #include "constants/SettingsConstant.h"
 
@@ -18,25 +17,17 @@
 
 namespace HomeCompa::Loc {
 
-namespace {
-
-constexpr auto DISABLED_LOCALES_KEY = "Preferences/DisabledLocales";
-
-}
-
 QString Tr(const char* context, const char* str)
 {
 	return QCoreApplication::translate(context, str);
 }
 
-std::vector<const char*> GetLocales(const ISettings& settings)
+std::vector<const char*> GetLocales()
 {
-	const auto disabledLocales = settings.Get(DISABLED_LOCALES_KEY, QString()).split(',', Qt::SkipEmptyParts) | std::views::common | std::ranges::to<Util::QtStringSet<QString, Qt::CaseInsensitive>>();
-
 	const QDir dir = QCoreApplication::applicationDirPath() + "/locales";
 
 	return LOCALES | std::views::filter([&](const char* item) {
-			   return !disabledLocales.contains(QString { item }) && !dir.entryList(QStringList() << QString("*_%1.qm").arg(item), QDir::Files).isEmpty();
+			   return !dir.entryList(QStringList() << QString("*_%1.qm").arg(item), QDir::Files).isEmpty();
 		   })
 	     | std::ranges::to<std::vector>();
 }

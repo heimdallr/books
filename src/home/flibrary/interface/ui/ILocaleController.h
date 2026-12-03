@@ -1,8 +1,11 @@
 #pragma once
 
+#include <unordered_set>
+
 #include "fnd/observer.h"
 
 class QMenu;
+class QString;
 
 namespace HomeCompa::Flibrary {
 
@@ -18,7 +21,7 @@ public:
 public:
 	virtual ~ILocaleController() = default;
 
-	virtual const std::vector<const char*>& GetLocales() const noexcept = 0;
+	virtual bool IsLocaleEnabled(const QString& locale) const noexcept = 0;
 
 	virtual void SetupLanguageMenu(QMenu& menu) = 0;
 

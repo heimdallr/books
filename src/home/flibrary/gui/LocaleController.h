@@ -22,10 +22,10 @@ public:
 	~LocaleController() override;
 
 private: // ILocaleController
-	const std::vector<const char*>& GetLocales() const noexcept override;
-	void                            SetupLanguageMenu(QMenu& menu) override;
-	void                            RegisterObserver(IObserver* observer) override;
-	void                            UnregisterObserver(IObserver* observer) override;
+	bool IsLocaleEnabled(const QString& locale) const noexcept override;
+	void SetupLanguageMenu(QMenu& menu) override;
+	void RegisterObserver(IObserver* observer) override;
+	void UnregisterObserver(IObserver* observer) override;
 
 private:
 	class Impl;
