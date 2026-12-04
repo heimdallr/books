@@ -30,4 +30,17 @@
 		<file alias="structure.info">data/0007/structure.info</file>
 		<file alias="1.inp">data/0007/f.fb2-891323-894460.inp</file>
 	</qresource>
+	<qresource prefix="0008">
+		<file alias="1.7z">data/0008/1.7z</file>
+		<file alias="2.7z">data/0008/2.7z</file>
+		<file alias="3.7z">data/0008/3.7z</file>
+		<file alias="4.7z">data/0008/4.7z</file>
+		<file alias="5.7z">data/0008/5.7z</file>
+	</qresource>
+	<qresource prefix="0009">
+		<file alias="1.7z">data/0009/1.7z</file>
+	</qresource>
+	<qresource prefix="0010">
+		<file alias="annotations.7z">data/0010/annotations.7z</file>
+	</qresource>
 </RCC>

@@ -53,6 +53,8 @@ auto Process(const SetInpx& setInpx, const Check& check, const ParseProcess proc
 		{ SET_DATABASE_VERSION_STATEMENT, IDatabaseProvider::GetDatabaseVersionStatement() },
 		{                      INPX_PATH,  QString::fromUtf8(bytes.toBase64()) + "_BASE64" },
 		{                 ARCHIVE_FOLDER,                                    archiveFolder },
+		{              ADDITIONAL_FOLDER,                           archiveFolder + "/etc" },
+		{           DEFAULT_ARCHIVE_TYPE,                                             "7z" },
 	};
 
 	std::invoke(process, std::ref(parser), std::move(ini), createMode, [&](const Inpx::UpdateResult& result) {
@@ -92,37 +94,37 @@ INSTANTIATE_TEST_SUITE_P(
 	testing::Values(
 		InpxTestData {
 			// empty
-			{                                             },
-			{ { "select count(42) from Books", { { "0" } } } },
+			.files  = {                                             },
+			.checks = { { "select count(42) from Books", { { "0" } } } },
 },
 		InpxTestData { // empty (no inp)
-		               { ":/common/version.info" },
-		               { { "select count(42) from Books", { { "0" } } } } },
+		               .files  = { ":/common/version.info" },
+		               .checks = { { "select count(42) from Books", { { "0" } } } } },
 		InpxTestData { // empty (no inp)
-		               { ":/common/version.info", ":/common/version.info" },
-		               { { "select count(42) from Books", { { "0" } } } } },
+		               .files  = { ":/common/version.info", ":/common/version.info" },
+		               .checks = { { "select count(42) from Books", { { "0" } } } } },
 		InpxTestData { // one book
-		               { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
-		               { { "select count(42) from Books", { { "1" } } } },
-		               { .folders = 1, .authors = 1, .books = 1, .genres = 1 } },
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		               .checks = { { "select count(42) from Books", { { "1" } } } },
+		               .result = { .folders = 1, .authors = 1, .books = 1 } },
 		InpxTestData { // one series
-		               { ":/common/collection.info", ":/common/version.info", ":/0002/1.inp" },
-		               { { "select count(42) from Books", { { "1" } } } },
-		               { .folders = 1, .authors = 1, .series = 1, .books = 1, .genres = 1 } },
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0002/1.inp" },
+		               .checks = { { "select count(42) from Books", { { "1" } } } },
+		               .result = { .folders = 1, .authors = 1, .series = 1, .books = 1 } },
 		InpxTestData { // multi series (2)
-		               { ":/common/collection.info", ":/common/version.info", ":/0003/1.inp" },
-		               { { "select count(42) from Books", { { "1" } } } },
-		               { .folders = 1, .authors = 1, .series = 2, .books = 1, .genres = 1 } },
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0003/1.inp" },
+		               .checks = { { "select count(42) from Books", { { "1" } } } },
+		               .result = { .folders = 1, .authors = 1, .series = 2, .books = 1 } },
 		InpxTestData { // author with nick
-		               { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp" },
-		               {
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp" },
+		               .checks = {
 						   { "select count(42) from Books", { { "2" } } },
 						   { "select count(42) from Authors where NickName is not null", { { "1" } } },
 					   },
-		               { .folders = 1, .authors = 1, .series = 1, .books = 2, .genres = 1 } },
+		               .result = { .folders = 1, .authors = 1, .series = 1, .books = 2 } },
 		InpxTestData { // usual parsing - inps, authors, books, series, etc
-		               { ":/common/collection.info", ":/common/version.info", ":/common/structure.info", ":/0005/1.inp", ":/0005/2.inp", ":/0005/3.inp", ":/0005/4.inp", ":/0005/5.inp" },
-		               {
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/common/structure.info", ":/0005/1.inp", ":/0005/2.inp", ":/0005/3.inp", ":/0005/4.inp", ":/0005/5.inp" },
+		               .checks = {
 						   { "select count(42) from Books", { { "76" } } },
 						   { "select count(42) from Authors", { { "122" } } },
 						   { "select count(42) from Series", { { "46" } } },
@@ -181,35 +183,35 @@ INSTANTIATE_TEST_SUITE_P(
 								 { "librusec", "28" },
 							 } },
 					   },
-		               { .folders = 5, .authors = 122, .series = 46, .books = 76, .keywords = 60, .genres = 1 } },
+		               .result = { .folders = 5, .authors = 122, .series = 46, .books = 76, .keywords = 60 } },
 		InpxTestData { // update collection by author with nick
-		               { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp" },
-		               {
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp" },
+		               .checks = {
 						   { "select count(42) from Books", { { "2" } } },
 						   { "select count(42) from Authors where NickName is not null", { { "1" } } },
 					   },
-		               { .folders = 1, .authors = 1, .series = 1, .books = 2, .genres = 1 },
-		               { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp", ":/0006/6.inp" },
-		               {
+		               .result = { .folders = 1, .authors = 1, .series = 1, .books = 2 },
+		               .updateFiles={ ":/common/collection.info", ":/common/version.info", ":/0004/1.inp", ":/0006/6.inp" },
+		               .updateChecks = {
 						   { "select count(42) from Books", { { "3" } } },
 						   { "select count(42) from Authors where NickName is not null", { { "1" } } },
 					   },
-		               { .folders = 1, .books = 1, .genres = 1 } },
+		               .updateResult = { .folders = 1, .books = 1 } },
 		InpxTestData { // update collection, old data update detected
-		               { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
-		               {
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		               .checks = {
 						   { "select count(42) from Books", { { "1" } } },
 					   },
-		               { .folders = 1, .authors = 1, .books = 1, .genres = 1 },
-		               { ":/common/collection.info", ":/common/version.info", ":/0002/1.inp", ":/0006/6.inp" },
-		               {
+		               .result = { .folders = 1, .authors = 1, .books = 1 },
+		               .updateFiles={ ":/common/collection.info", ":/common/version.info", ":/0002/1.inp", ":/0006/6.inp" },
+		               .updateChecks = {
 						   { "select count(42) from Books", { { "2" } } },
 					   },
-		               { .folders = 1, .authors = 1, .books = 1, .genres = 1, .oldDataUpdateFound = true } },
+		               .updateResult = { .folders = 1, .authors = 1, .books = 1, .oldDataUpdateFound = true } },
 		InpxTestData { // inpx.v2 :)
-		               { ":/common/collection.info", ":/common/version.info", ":/0007/structure.info", ":/0007/1.inp" },
-		               { { "select count(42) from Books", { { "1" } } } },
-		               { .folders = 1, .authors = 1, .series = 1, .books = 1, .keywords = 1, .genres = 1 } }
+		               .files  = { ":/common/collection.info", ":/common/version.info", ":/0007/structure.info", ":/0007/1.inp" },
+		               .checks = { { "select count(42) from Books", { { "1" } } } },
+		               .result = { .folders = 1, .authors = 1, .series = 1, .books = 1, .keywords = 1 } }
 	)
 );
 
@@ -298,7 +300,7 @@ TEST(InpxTest, SkipLostBooksBadArchive)
 {
 	const InpxTestData testData {
 		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
-		.result = { .genres = 1, .badFolders = { "1.zip" } }
+		.result = { .badFolders = { "1.zip" } }
 	};
 
 	const QTemporaryDir temporaryDir;
@@ -312,13 +314,170 @@ TEST(InpxTest, BadArchive)
 {
 	const InpxTestData testData {
 		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
-		.result = { .folders = 1, .authors = 1, .books = 1, .genres = 1, .badFolders = { "1.zip" } }
+		.result = { .folders = 1, .authors = 1, .books = 1, .badFolders = { "1.zip" } }
 	};
 
 	const QTemporaryDir temporaryDir;
 	CreateBadArchive(temporaryDir, "1.zip");
 
 	const auto db = Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path());
+}
+
+TEST(InpxTest, BadUnIndexedFolder)
+{
+	const InpxTestData testData {
+		.files = { ":/common/collection.info", ":/common/version.info" },
+	};
+
+	const QTemporaryDir temporaryDir;
+	CreateBadArchive(temporaryDir, "1.zip");
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+
+TEST(InpxTest, UnIndexedFolderFb2)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info" },
+		.result = { .folders = 1, .authors = 1, .books = 1 }
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0008/1.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+
+TEST(InpxTest, UnIndexedFolderFbdOnly)
+{
+	const InpxTestData testData {
+		.files = { ":/common/collection.info", ":/common/version.info" },
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0008/2.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+
+TEST(InpxTest, UnIndexedFolderFbd)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info" },
+		.result = { .folders = 1, .authors = 1, .books = 1 }
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0008/3.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+
+TEST(InpxTest, UnIndexedFolderFbdZip)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info" },
+		.result = { .folders = 1, .authors = 1, .books = 1 }
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0008/4.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+
+/* @todo
+TEST(InpxTest, UnIndexedFolderEpub)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info" },
+		.result = { .folders = 1, .authors = 1, .books = 1 }
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0008/5.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
+}
+*/
+
+TEST(InpxTest, UnIndexedFiles)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		.result = {               .folders = 1,            .authors = 2,     .books = 2 }
+	};
+
+	const QTemporaryDir temporaryDir;
+	{
+		QFile inp(":/0009/1.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(temporaryDir.filePath("1.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::AddUnIndexedFiles);
+}
+
+TEST(InpxTest, ParseAnnotation)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		.checks = { { "select Text from Annotations", { { "Long annotation text" } } } },
+		.result = { .folders = 1, .authors = 1, .books = 1 },
+	};
+
+	const QTemporaryDir temporaryDir;
+	QDir                additional(temporaryDir.filePath("etc"));
+	ASSERT_TRUE(additional.mkpath("."));
+	{
+		QFile inp(":/0010/annotations.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(additional.filePath("annotations.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::LoadAnnotations);
 }
 
 } // namespace HomeCompa::Flibrary::Test
