@@ -70,3 +70,7 @@ add_custom_target(locales_update_no_obsolete
 	COMMAND ${LUPDATE_COMMAND} -no-obsolete
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/../../
 )
+if(MSVC)
+	set_property(TARGET locales PROPERTY FOLDER Resources/Locales)
+	set_property(TARGET locales_update_no_obsolete PROPERTY FOLDER Resources/Locales)
+endif()
