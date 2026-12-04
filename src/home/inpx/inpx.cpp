@@ -31,6 +31,7 @@
 #include "util/Fb2InpxParser.h"
 #include "util/GenresLocalization.h"
 #include "util/IExecutor.h"
+#include "util/executor/ThreadPool.h"
 #include "util/executor/factory.h"
 #include "util/language.h"
 #include "util/timer.h"
@@ -151,12 +152,46 @@ class AnnotationsParser final : public SaxParser
 	static constexpr auto P      = u"p";
 
 public:
+	using Queue = std::queue<std::vector<std::pair<long long, QString>>>;
+
 public:
-	AnnotationsParser(QIODevice& stream, DB::ICommand& command, const std::unordered_map<QString, long long>& books)
-		: SaxParser(stream)
-		, m_command { command }
-		, m_books { books }
+	class StreamProvider
 	{
+	public:
+		explicit StreamProvider(QByteArray bytes)
+			: m_bytes { std::move(bytes) }
+		{
+			m_stream.open(QIODevice::ReadOnly);
+		}
+
+		QIODevice& GetStram() noexcept
+		{
+			return m_stream;
+		}
+
+	private:
+		QByteArray m_bytes;
+		QBuffer    m_stream { &m_bytes };
+	};
+
+public:
+	AnnotationsParser(std::unique_ptr<StreamProvider> streamProvider, const std::unordered_map<QString, long long>& books, Queue& queue, std::mutex& queueGuard, std::condition_variable_any& cv)
+		: SaxParser(streamProvider->GetStram())
+		, m_streamProvider { std::move(streamProvider) }
+		, m_books { books }
+		, m_queue { queue }
+		, m_queueGuard { queueGuard }
+		, m_cv { cv }
+	{
+	}
+
+	~AnnotationsParser() override
+	{
+		{
+			std::unique_lock lock(m_queueGuard);
+			m_queue.emplace(std::move(m_data));
+		}
+		m_cv.notify_one();
 	}
 
 private: // SaxParser
@@ -191,7 +226,7 @@ private: // SaxParser
 		if (it == m_books.end())
 			return true;
 
-		m_command.Execute(it->second, m_annotation);
+		m_data.emplace_back(it->second, m_annotation);
 
 		m_annotation.clear();
 
@@ -206,8 +241,12 @@ private: // SaxParser
 	}
 
 private:
-	DB::ICommand&                                 m_command;
+	std::unique_ptr<StreamProvider>               m_streamProvider;
+	std::vector<std::pair<long long, QString>>    m_data;
 	const std::unordered_map<QString, long long>& m_books;
+	Queue&                                        m_queue;
+	std::mutex&                                   m_queueGuard;
+	std::condition_variable_any&                  m_cv;
 
 	QString m_folder;
 	QString m_file;
@@ -1301,8 +1340,14 @@ private:
 		const auto& dbFileName       = m_ini(DB_PATH);
 		const auto  connectionString = std::format(R"(path="{}")", dbFileName);
 
+		static constexpr const char* pragmas[] {
+			"PRAGMA page_size = 8192;",    "PRAGMA synchronous = OFF;",        "PRAGMA journal_mode = OFF;", "PRAGMA cache_size = -500000;",
+			"PRAGMA temp_store = MEMORY;", "PRAGMA locking_mode = EXCLUSIVE;", "PRAGMA auto_vacuum = NONE;",
+		};
+
 		m_db = DB::Factory::Create<DB::IDatabaseWritable>(DB::IFactory::Impl::Sqlite, connectionString);
-		m_db->CreateQuery("PRAGMA synchronous = OFF;")->Execute();
+		for (const char* pragma : pragmas)
+			m_db->CreateQuery(pragma)->Execute();
 
 		ExecuteScript(*m_db, "create database", m_ini(DB_CREATE_SCRIPT, DEFAULT_DB_CREATE_SCRIPT));
 		WriteDatabaseVersion(*m_db, m_ini(SET_DATABASE_VERSION_STATEMENT));
@@ -1318,17 +1363,17 @@ private:
 			PLOGE << "Something went wrong";
 		}
 
+		TRY("CollectAnnotations", [this] {
+			CollectAnnotations();
+			return 0;
+		});
+
 		TRY("update database", [&] {
 			return ExecuteScript(*m_db, "update database", m_ini(DB_UPDATE_SCRIPT, DEFAULT_DB_UPDATE_SCRIPT));
 		});
 
 		TRY("CollectCompilations", [this] {
 			CollectCompilations();
-			return 0;
-		});
-
-		TRY("CollectAnnotations", [this] {
-			CollectAnnotations();
 			return 0;
 		});
 
@@ -1798,16 +1843,53 @@ where b.FileName = ? and b.Ext = ?)");
 						   })
 		                 | std::ranges::to<std::unordered_map>();
 
+		AnnotationsParser::Queue    queue;
+		std::mutex                  queueGuard;
+		std::condition_variable_any cv;
+		size_t                      counter { 0 };
+
 		{
 			Timer t("collect annotations");
+
+			std::jthread inserter([&](std::stop_token stop) {
+				while (true)
+				{
+					AnnotationsParser::Queue::value_type item;
+					{
+						std::unique_lock lock(queueGuard);
+						cv.wait(lock, stop, [&]() {
+							return !queue.empty();
+						});
+
+						if (queue.empty())
+							break;
+
+						item = std::move(queue.front());
+						queue.pop();
+					}
+
+					for (const auto& [id, text] : item)
+						command->Execute(id, text);
+					counter += item.size();
+				}
+			});
+
+			ThreadPool<> threadPool({ .threadCount = std::max(std::thread::hardware_concurrency(), 4u) - 2, .maxQueueSize = std::thread::hardware_concurrency() * 2 });
+
 			for (const auto& file : zip->GetFileNameList() | std::views::filter([this](const QString& item) {
 										return m_data.bookFolders.contains(item);
 									}))
 			{
-				const auto        stream = zip->Read(file);
-				AnnotationsParser parser(stream->GetStream(), *command, books);
-				parser.Parse();
+				const auto stream         = zip->Read(file);
+				auto       streamProvider = std::make_unique<AnnotationsParser::StreamProvider>(stream->GetStream().readAll());
+				auto       parser         = std::make_shared<AnnotationsParser>(std::move(streamProvider), books, queue, queueGuard, cv);
+				threadPool.enqueue([parser = std::move(parser)](auto&, const auto&) {
+					parser->Parse();
+				});
 			}
+
+			threadPool.wait();
+			PLOGI << counter << " annotation rows inserted";
 		}
 
 		{
