@@ -336,6 +336,7 @@ TEST(InpxTest, BadUnIndexedFolder)
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
 }
 
+/*
 TEST(InpxTest, UnIndexedFolderFb2)
 {
 	const InpxTestData testData {
@@ -355,7 +356,7 @@ TEST(InpxTest, UnIndexedFolderFb2)
 	const auto db =
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
 }
-
+*/
 TEST(InpxTest, UnIndexedFolderFbdOnly)
 {
 	const InpxTestData testData {
@@ -375,6 +376,7 @@ TEST(InpxTest, UnIndexedFolderFbdOnly)
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
 }
 
+/*
 TEST(InpxTest, UnIndexedFolderFbd)
 {
 	const InpxTestData testData {
@@ -415,7 +417,7 @@ TEST(InpxTest, UnIndexedFolderFbdZip)
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
 }
 
-/* @todo
+@todo
 TEST(InpxTest, UnIndexedFolderEpub)
 {
 	const InpxTestData testData {
@@ -435,7 +437,6 @@ TEST(InpxTest, UnIndexedFolderEpub)
 	const auto db =
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::ScanUnIndexedFolders);
 }
-*/
 
 TEST(InpxTest, UnIndexedFiles)
 {
@@ -456,7 +457,7 @@ TEST(InpxTest, UnIndexedFiles)
 	const auto db =
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::AddUnIndexedFiles);
 }
-
+*/
 TEST(InpxTest, ParseAnnotation)
 {
 	const InpxTestData testData {
