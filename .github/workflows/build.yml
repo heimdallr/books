@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}/.ci/Qt
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Bootstrap Ubuntu 22.04 container
         run: |
@@ -681,6 +683,8 @@ jobs:
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}/.ci/Qt
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Bootstrap Ubuntu 22.04 container
         run: |
