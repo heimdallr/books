@@ -105,19 +105,20 @@ private:
 	{
 		PLOGD << "Update started";
 		const auto& collection = m_collectionProvider->GetActiveCollection();
-		auto        parser     = std::make_shared<Inpx::Parser>();
-		auto&       parserRef  = *parser;
+		auto&       parserRef  = *m_parsers.emplace_back(std::make_unique<Inpx::Parser>());
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = std::move(parser), tmpDir = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
-			if (updateResult.oldDataUpdateFound)
+		auto callback          = [this, parser = &parserRef, tmpDir = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
+            if (updateResult.oldDataUpdateFound)
 			{
 				PLOGW << "Old indices changed. It is recommended to recreate the collection again.";
 			}
 
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
-			});
-			Perform(&IObserver::OnCollectionUpdated);
+            const ScopedCall parserResetGuard([this, parser] {
+                std::erase_if(m_parsers, [parser](const auto& item) {
+                    return item.get() == parser;
+                });
+            });
+            Perform(&IObserver::OnCollectionUpdated);
 			PLOGD << "Update finished";
 		};
 		parserRef.UpdateCollection(ini, static_cast<Inpx::CreateCollectionMode>(collection.createCollectionMode), std::move(callback));
@@ -128,6 +129,7 @@ private:
 	QTimer                                           m_timer;
 	QFileSystemWatcher                               m_watcher;
 	std::unordered_map<QString, QString>             m_hash;
+	mutable std::vector<std::unique_ptr<Inpx::Parser>> m_parsers; // last: a running update stops before the members go
 };
 
 CollectionAutoUpdater::CollectionAutoUpdater(std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker, std::shared_ptr<const ICollectionProvider> collectionProvider)
