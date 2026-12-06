@@ -152,14 +152,13 @@ public:
 	void RescanCollectionFolder()
 	{
 		const auto& collection = GetActiveCollection();
-		auto        parser     = std::make_shared<Inpx::Parser>();
-		auto&       parserRef  = *parser;
+		auto&       parserRef  = CreateParser();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = std::move(parser), tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
-			});
-			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
+		auto callback          = [this, parser = &parserRef, tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
+            const ScopedCall parserResetGuard([this, parser] {
+                RemoveParser(parser);
+            });
+            Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_UPDATED);
 			Perform(&ICollectionsObserver::OnActiveCollectionChanged);
 		};
@@ -347,8 +346,7 @@ private:
 			return false;
 		}
 
-		auto  parser       = std::make_shared<Inpx::Parser>();
-		auto& parserRef    = *parser;
+		auto& parserRef    = CreateParser();
 		auto [tmpDir, ini] = Inpx::Parser::GetIniMap(db, folder, additionalFolder, inpx, true);
 		ini.try_emplace(DEFAULT_ARCHIVE_TYPE, defaultArchiveType);
 
@@ -360,10 +358,10 @@ private:
 		                 additionalFolderOrigin = std::move(additionalFolderOrigin),
 		                 inpxOrigin             = std::move(inpxOrigin),
 		                 mode,
-		                 parser       = std::move(parser),
+		                 parser       = &parserRef,
 		                 tmpDirUnused = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
+			const ScopedCall parserResetGuard([this, parser] {
+				RemoveParser(parser);
 			});
 			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_CREATED);
@@ -390,18 +388,17 @@ private:
 	void UpdateCollection(const Collection& updatedCollection)
 	{
 		const auto& collection = GetActiveCollection();
-		auto        parser     = std::make_shared<Inpx::Parser>();
-		auto&       parserRef  = *parser;
+		auto&       parserRef  = CreateParser();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = std::move(parser), tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
-			if (updateResult.oldDataUpdateFound)
+		auto callback          = [this, parser = &parserRef, tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
+            if (updateResult.oldDataUpdateFound)
 			{
 				PLOGW << "Old indices changed. It is recommended to recreate the collection again.";
 			}
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
-			});
-			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
+            const ScopedCall parserResetGuard([this, parser] {
+                RemoveParser(parser);
+            });
+            Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_UPDATED);
 			Perform(&ICollectionsObserver::OnActiveCollectionChanged);
 		};
@@ -430,6 +427,20 @@ private:
 		                                                      .arg(updateResult.oldDataUpdateFound ? Tr(COLLECTION_NEED_RECREATE) : ""));
 	}
 
+	// A parser lives until the end of its callback. One still running when the controller is destroyed goes with it,
+	// which stops its import before the process exits.
+	Inpx::Parser& CreateParser()
+	{
+		return *m_parsers.emplace_back(std::make_unique<Inpx::Parser>());
+	}
+
+	void RemoveParser(const Inpx::Parser* parser)
+	{
+		std::erase_if(m_parsers, [parser](const auto& item) {
+			return item.get() == parser;
+		});
+	}
+
 private:
 	std::weak_ptr<const ILogicFactory>                      m_logicFactory;
 	PropagateConstPtr<ICollectionProvider, std::shared_ptr> m_collectionProvider;
@@ -437,6 +448,7 @@ private:
 	PropagateConstPtr<IUiFactory, std::shared_ptr>          m_uiFactory;
 	std::weak_ptr<ITaskQueue>                               m_taskQueue;
 	int                                                     m_overwriteConfirmCount { 0 };
+	std::vector<std::unique_ptr<Inpx::Parser>>              m_parsers; // last: destroyed first
 };
 
 CollectionController::CollectionController(
