@@ -1,3 +1,5 @@
+#include <utility>
+
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QStandardPaths>
@@ -87,9 +89,15 @@ public:
 	{
 	}
 
+	bool IsChanged() const noexcept
+	{
+		return m_changed;
+	}
+
 private: // ICollectionsObserver
 	void OnActiveCollectionChanged() override
 	{
+		m_changed = true;
 		m_eventLoop.exit();
 	}
 
@@ -99,6 +107,7 @@ private: // ICollectionsObserver
 
 private:
 	QEventLoop& m_eventLoop;
+	bool        m_changed { false };
 };
 
 bool CheckForStop(const QCommandLineParser& parser, Hypodermic::Container& container)
@@ -113,14 +122,16 @@ bool CheckForStop(const QCommandLineParser& parser, Hypodermic::Container& conta
 	return false;
 }
 
-void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container)
+// Returns true when the collection was created or made active: the collection provider reads the active collection
+// only once, so the caller must build a new container before using it
+bool SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container, const bool changeAllowed)
 {
 	const auto collectionController = container.resolve<ICollectionController>();
 	auto       name                 = parser.isSet(NAME) ? parser.value(NAME) : QString {};
 	if (name.isEmpty())
 	{
 		if (collectionController->ActiveCollectionExists())
-			return;
+			return false;
 
 		throw std::runtime_error("Active collection not found");
 	}
@@ -136,11 +147,17 @@ void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& cont
 	    it != collections.end())
 	{
 		if (collectionController->ActiveCollectionExists() && (*it)->id == collectionController->GetActiveCollectionId())
-			return;
+			return false;
 
-		return collectionController->SetActiveCollection((*it)->id);
+		if (!changeAllowed)
+			throw std::runtime_error("Collection could not be made active");
+
+		collectionController->SetActiveCollection((*it)->id);
+		return true;
 	}
 
+	if (!changeAllowed)
+		throw std::runtime_error("Collection could not be created");
 	if (!parser.isSet(DB_PATH))
 		throw std::invalid_argument("Database path required");
 	if (!parser.isSet(ARCHIVE_FOLDER))
@@ -155,8 +172,13 @@ void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& cont
 	eventLoop.exec();
 	collectionController->UnregisterObserver(&observer);
 
+	// QCoreApplication::exit (SIGINT, SIGTERM) ends this loop too
+	if (!observer.IsChanged())
+		throw std::runtime_error("Collection creation interrupted");
+
 	auto settings = container.resolve<ISettings>();
 	settings->Set(Constant::Settings::PREFER_OPDS_AUTOUPDATE_COLLECTION, true);
+	return true;
 }
 
 int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& logging)
@@ -201,6 +223,7 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		}
 	);
 
+	bool collectionChangeAllowed = true;
 	while (true)
 	{
 		std::shared_ptr<Hypodermic::Container> container;
@@ -212,7 +235,12 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		if (CheckForStop(parser, *container))
 			return 0;
 
-		SetCollection(parser, *container);
+		if (SetCollection(parser, *container, std::exchange(collectionChangeAllowed, false)))
+		{
+			PLOGI << "Collection set, rebuilding the container";
+			continue;
+		}
+		collectionChangeAllowed = true;
 
 		auto settings = container->resolve<ISettings>();
 		Genre::SetSortMode(*settings);
