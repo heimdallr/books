@@ -123,11 +123,12 @@ bool CheckForStop(const QCommandLineParser& parser, Hypodermic::Container& conta
 }
 
 // Returns true when the collection was created or made active: the collection provider reads the active collection
-// only once, so the caller must build a new container before using it
-bool SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container, const bool changeAllowed)
+// only once, so the caller must build a new container before using it.
+// The collection given on the command line is set at start-up only: a restart may follow a switch to another one.
+bool SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container, const bool changeAllowed, const bool restarted)
 {
 	const auto collectionController = container.resolve<ICollectionController>();
-	auto       name                 = parser.isSet(NAME) ? parser.value(NAME) : QString {};
+	auto       name                 = parser.isSet(NAME) && !restarted ? parser.value(NAME) : QString {};
 	if (name.isEmpty())
 	{
 		if (collectionController->ActiveCollectionExists())
@@ -224,6 +225,7 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 	);
 
 	bool collectionChangeAllowed = true;
+	bool restarted               = false;
 	while (true)
 	{
 		std::shared_ptr<Hypodermic::Container> container;
@@ -235,7 +237,7 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		if (CheckForStop(parser, *container))
 			return 0;
 
-		if (SetCollection(parser, *container, std::exchange(collectionChangeAllowed, false)))
+		if (SetCollection(parser, *container, std::exchange(collectionChangeAllowed, false), restarted))
 		{
 			PLOGI << "Collection set, rebuilding the container";
 			continue;
@@ -264,6 +266,7 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		}
 
 		PLOGI << "App restarted";
+		restarted = true;
 	}
 }
 
