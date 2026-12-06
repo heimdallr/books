@@ -42,5 +42,12 @@
 	</qresource>
 	<qresource prefix="0010">
 		<file alias="annotations.7z">data/0010/annotations.7z</file>
+		<file alias="annotations.zip">data/0010/annotations.zip</file>
+	</qresource>
+	<qresource prefix="0011">
+		<file alias="197401.7z">data/0011/197401.7z</file>
+	</qresource>
+	<qresource prefix="0012">
+		<file alias="compilations.7z">data/0012/compilations.7z</file>
 	</qresource>
 </RCC>

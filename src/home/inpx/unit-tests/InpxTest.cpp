@@ -480,4 +480,71 @@ TEST(InpxTest, ParseAnnotation)
 		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::LoadAnnotations);
 }
 
+TEST(InpxTest, ParseAnnotationOld)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		.checks = { { "select Text from Annotations order by rowid", { { "<p>Old format annotation text</p>" } } } },
+		.result = { .folders = 1, .authors = 1, .books = 1 },
+	};
+
+	const QTemporaryDir temporaryDir;
+	QDir                additional(temporaryDir.filePath("etc"));
+	ASSERT_TRUE(additional.mkpath("."));
+	{
+		QFile inp(":/0010/annotations.zip");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(additional.filePath("annotations.zip"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db =
+		Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path(), Inpx::CreateCollectionMode::LoadAnnotations);
+}
+
+TEST(InpxTest, ParseReviews)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info", ":/0001/1.inp" },
+		.checks = { { "select Folder from Reviews order by rowid", { { "197401.7z" } } } },
+		.result = { .folders = 1, .authors = 1, .books = 1 },
+	};
+
+	const QTemporaryDir temporaryDir;
+	QDir                additional(temporaryDir.filePath("etc/reviews"));
+	ASSERT_TRUE(additional.mkpath("."));
+	{
+		QFile inp(":/0011/197401.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(additional.filePath("197401.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db = Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path());
+}
+
+TEST(InpxTest, ParseCompilations)
+{
+	const InpxTestData testData {
+		.files  = { ":/common/collection.info", ":/common/version.info", ":/0004/1.inp" },
+		.checks = { { "select count(42) from Compilations", { { "1" } } }, { "select count(42) from Compilation_List", { { "1" } } }, },
+		.result = { .folders = 1, .authors = 1, .series = 1, .books = 2 },
+	};
+
+	const QTemporaryDir temporaryDir;
+	QDir                additional(temporaryDir.filePath("etc"));
+	ASSERT_TRUE(additional.mkpath("."));
+	{
+		QFile inp(":/0012/compilations.7z");
+		ASSERT_TRUE(inp.open(QIODevice::ReadOnly));
+		QFile outp(additional.filePath("compilations.7z"));
+		ASSERT_TRUE(outp.open(QIODevice::WriteOnly));
+		EXPECT_EQ(outp.write(inp.readAll()), inp.size());
+	}
+
+	const auto db = Process(GetInpxSetter(testData.files), GetResultChecker(testData.checks, testData.result), &Inpx::Parser::CreateNewCollection, temporaryDir.path());
+}
+
 } // namespace HomeCompa::Flibrary::Test
