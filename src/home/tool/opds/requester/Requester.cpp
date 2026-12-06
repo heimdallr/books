@@ -1159,7 +1159,7 @@ public:
 			{ Loc::AllOptions,                          { SEARCH_QUERY_TEXT, &WriteBookEntries, BOOK_DESCRIPTION, SEARCH_RESULTS_BOOKS } },
 		};
 
-		const auto& [queryText, writeEntries, navigationDescription, foundMessage] = FindSecond(separatedDescriptions, separated.toStdString().data(), PszComparer {});
+		const auto [queryText, writeEntries, navigationDescription, foundMessage] = FindSecond(separatedDescriptions, separated.toStdString().data(), PszComparer {});
 
 		FillPage(root, parameters, head, writeEntries, navigationDescription, Tr(foundMessage).arg(termsGui), SEARCH, true, [&](DB::IDatabase& db) {
 			return db.CreateQuery(FilterQueryText(queryText), terms);
