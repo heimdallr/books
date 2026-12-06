@@ -11,6 +11,7 @@
 #include "util/CoverCache.h"
 
 #include "Server.h"
+#include "log.h"
 
 namespace HomeCompa::Opds {
 
@@ -80,8 +81,9 @@ class UiFactory final : public Flibrary::IUiFactory
 		return {};
 	}
 
-	void ShowError(const QString& /*text*/) const override
+	void ShowError(const QString& text) const override
 	{
+		PLOGE << text;
 	}
 
 	void ShowInfo(const QString& /*text*/) const override
@@ -93,8 +95,9 @@ class UiFactory final : public Flibrary::IUiFactory
 		return {};
 	}
 
-	QMessageBox::StandardButton ShowWarning(Util::DialogInitializer&) const override
+	QMessageBox::StandardButton ShowWarning(Util::DialogInitializer& initializer) const override
 	{
+		PLOGW << initializer.text;
 		return {};
 	}
 
