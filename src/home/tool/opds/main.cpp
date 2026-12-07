@@ -101,8 +101,11 @@ private: // ICollectionsObserver
 		m_eventLoop.exit();
 	}
 
-	void OnNewCollectionCreating(bool) override
+	void OnNewCollectionCreating(const bool running) override
 	{
+		m_running = running;
+		if (!running)
+			m_eventLoop.exit();
 	}
 
 private:
@@ -170,12 +173,13 @@ bool SetCollection(const QCommandLineParser& parser, Hypodermic::Container& cont
 	const auto collection = collectionController->CreateCollection(std::move(name), parser.value(DB_PATH), parser.value(ARCHIVE_FOLDER), parser.value(ADDITIONAL_FOLDER), parser.value(INPX_PATH));
 	collectionController->RegisterObserver(&observer);
 	collectionController->CreateCollection(*collection);
-	eventLoop.exec();
+	if (observer.IsRunning()) // the controller refuses some collections before it starts the import
+		eventLoop.exec();
 	collectionController->UnregisterObserver(&observer);
 
 	// QCoreApplication::exit (SIGINT, SIGTERM) ends this loop too
 	if (!observer.IsChanged())
-		throw std::runtime_error("Collection creation interrupted");
+		throw std::runtime_error(observer.IsRunning() ? "Collection creation interrupted" : "Collection could not be created");
 
 	auto settings = container.resolve<ISettings>();
 	settings->Set(Constant::Settings::PREFER_OPDS_AUTOUPDATE_COLLECTION, true);
