@@ -101,27 +101,31 @@ private:
 			: Update();
 	}
 
-	void Update() const
+	void Update()
 	{
+		if (m_parser)
+		{
+			PLOGW << "Collection is currently being processed";
+			return;
+		}
+
 		PLOGD << "Update started";
 		const auto& collection = m_collectionProvider->GetActiveCollection();
-		auto&       parserRef  = *m_parsers.emplace_back(std::make_unique<Inpx::Parser>());
+		m_parser  = std::make_unique<Inpx::Parser>();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = &parserRef, tmpDir = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
-            if (updateResult.oldDataUpdateFound)
+		auto callback          = [this, tmpDir = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) {
+			if (updateResult.oldDataUpdateFound)
 			{
 				PLOGW << "Old indices changed. It is recommended to recreate the collection again.";
 			}
 
-            const ScopedCall parserResetGuard([this, parser] {
-                std::erase_if(m_parsers, [parser](const auto& item) {
-                    return item.get() == parser;
-                });
-            });
-            Perform(&IObserver::OnCollectionUpdated);
+			const ScopedCall parserResetGuard([this] {
+				m_parser.reset();
+			});
+			Perform(&IObserver::OnCollectionUpdated);
 			PLOGD << "Update finished";
 		};
-		parserRef.UpdateCollection(ini, static_cast<Inpx::CreateCollectionMode>(collection.createCollectionMode), std::move(callback));
+		m_parser->UpdateCollection(ini, static_cast<Inpx::CreateCollectionMode>(collection.createCollectionMode), std::move(callback));
 	}
 
 private:
@@ -129,7 +133,7 @@ private:
 	QTimer                                           m_timer;
 	QFileSystemWatcher                               m_watcher;
 	std::unordered_map<QString, QString>             m_hash;
-	mutable std::vector<std::unique_ptr<Inpx::Parser>> m_parsers; // last: a running update stops before the members go
+	std::unique_ptr<Inpx::Parser>                    m_parser;
 };
 
 CollectionAutoUpdater::CollectionAutoUpdater(std::shared_ptr<const ICollectionUpdateChecker> collectionUpdateChecker, std::shared_ptr<const ICollectionProvider> collectionProvider)

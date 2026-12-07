@@ -1155,7 +1155,6 @@ public:
 
 	~Impl() override
 	{
-		// A running import uses the members: ask it to stop and wait for it before they go
 		m_stopRequested = true;
 		m_executor.reset();
 		LogErrors();
@@ -1168,7 +1167,6 @@ public:
 			ProcessImpl(processed);
 			return processed;
 		};
-		m_creating = true;
 		(*m_executor)(
 			{ "Create collection", [&, process](auto&) {
 				 const auto ok = TRY("create collection", process);
@@ -1181,10 +1179,12 @@ public:
 										  )) - 1
 				                        : 0;
 				 return [this, alive = std::weak_ptr(m_lifeToken), genres, hasError = !ok](size_t) {
-					 if (!alive.lock()) // the parser was destroyed after the import, before this queued result ran
+					 if (!alive.lock())
 						 return;
+
 					 if (m_badFolders.size() > 5)
 						 m_badFolders = QStringList(m_badFolders.begin(), std::next(m_badFolders.begin(), 5));
+
 					 m_callback(
 						 UpdateResult { m_data.bookFolders.size(), m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, false, hasError, std::move(m_badFolders) }
 					 );
@@ -1210,6 +1210,7 @@ public:
 						   return [this, alive = std::weak_ptr(m_lifeToken), foldersCount, genres](size_t) {
 							   if (!alive.lock())
 								   return;
+
 							   m_callback(UpdateResult { foldersCount, m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, m_oldDataUpdateFound });
 						   };
 					   } });
@@ -1230,6 +1231,7 @@ private: // IPool
 					m_foldersToParse = {};
 					m_foldersToParseCondition.notify_one();
 				}
+
 				if (m_foldersToParse.empty())
 					break;
 
@@ -1596,7 +1598,7 @@ private:
 		SetUnknownGenreId();
 
 		size_t result = std::invoke(archiveParser, this);
-		if (m_stopRequested) // nothing written yet; once the update writes, it changes the existing database and runs to the end
+		if (m_stopRequested)
 			return result;
 
 		m_data.reviews.clear();
@@ -1905,7 +1907,7 @@ where b.FileName = ? and b.Ext = ?)");
 										return m_data.bookFolders.contains(item);
 									}))
 			{
-				if (m_creating && m_stopRequested)
+				if (m_stopRequested)
 					break;
 
 				const auto stream         = zip->Read(file);
@@ -2367,7 +2369,6 @@ private:
 	std::unique_ptr<IExecutor>             m_executor;
 	std::atomic_bool                       m_stopRequested { false };
 	std::shared_ptr<int>                   m_lifeToken { std::make_shared<int>() };
-	bool                                   m_creating { false }; // a new database is used only when complete, so its import may stop at any stage
 
 	std::list<QString>                                                                                                       m_rawData;
 	Data                                                                                                                     m_data;
