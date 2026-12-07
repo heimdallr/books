@@ -564,9 +564,7 @@ public:
 private: // ITreeViewController::IObserver
 	void OnModeChanged(const int index) override
 	{
-		if (!SetModeImpl(index))
-			if (auto* action = GetCurrentModeAction())
-				action->trigger();
+		SetModeImpl(index);
 	}
 
 	void OnModelChanged(QAbstractItemModel* model) override
@@ -649,7 +647,8 @@ private: // IFilterProvider::IObserver
 		}
 
 		OnCountChanged();
-		m_controller->SetCurrentId(ItemType::Navigation, m_currentId, true);
+		if (!m_currentId.isEmpty())
+			m_controller->SetCurrentId(ItemType::Navigation, m_currentId, true);
 	}
 
 	void OnFilterNavigationChanged(const NavigationMode navigationMode) override
@@ -1159,7 +1158,7 @@ private:
 					return action == currentAction;
 				});
 				assert(it != actions.end());
-				(*it)->trigger();
+				SetModeImpl((*it)->property(MODE_PROPERTY_KEY_ID).toInt());
 			});
 		}
 		else
@@ -1187,26 +1186,8 @@ private:
 		action->setProperty(MODE_PROPERTY_KEY_NAME, QString { name });
 		m_ui.btnMode->addAction(action);
 
-		connect(action, &QAction::triggered, &m_self, [this, action] {
-			if (action == m_modeMenu->defaultAction())
-				return;
-
-			for (auto* a : m_modeMenu->actions())
-			{
-				a->setChecked(a == action);
-				a->setEnabled(a != action);
-			}
-
-			m_ui.btnMode->setIcon(action->icon());
-			m_ui.btnMode->setToolTip(action->text());
-			m_modeMenu->setDefaultAction(action);
-			auto newMode = action->property(MODE_PROPERTY_KEY_NAME).toString();
-			emit m_self.NavigationModeNameChanged(newMode);
-			m_recentMode = std::move(newMode);
-			m_controller->SetMode(m_recentMode);
-			m_ui.value->setFocus(Qt::FocusReason::OtherFocusReason);
-			if (!IsNavigation())
-				m_booksHeaderView->setFirstSectionMovable(m_recentMode == ListViewMode);
+		connect(action, &QAction::triggered, &m_self, [this, id] {
+			OnModeChanged(id);
 		});
 	}
 
@@ -1551,24 +1532,35 @@ private:
 		return action ? action->property(MODE_PROPERTY_KEY_NAME).toString() : QString {};
 	}
 
-	bool SetModeImpl(const int mode) const
+	bool SetModeImpl(const int mode)
 	{
-		const auto actions = m_modeMenu->actions();
-		const auto it      = std::ranges::find(actions, mode, [](const QAction* action) {
-			return action->property(MODE_PROPERTY_KEY_ID).toInt();
-		});
-		if (it == std::end(actions))
-			return false;
+		bool result = false;
+		for (auto* action : m_modeMenu->actions())
+		{
+			const auto id = action->property(MODE_PROPERTY_KEY_ID).toInt();
+			action->setChecked(id == mode);
+			action->setEnabled(id != mode);
+			if (id != mode || action == m_modeMenu->defaultAction())
+				continue;
 
-		auto& action = **it;
-		if (&action == m_modeMenu->defaultAction())
-			return true;
+			if (IsNavigation())
+				m_currentId.clear();
 
-		if (!action.isEnabled())
-			action.setEnabled(true);
-		action.trigger();
+			result = true;
+			m_ui.btnMode->setIcon(action->icon());
+			m_ui.btnMode->setToolTip(action->text());
+			m_modeMenu->setDefaultAction(action);
+			auto newMode = action->property(MODE_PROPERTY_KEY_NAME).toString();
+			emit m_self.NavigationModeNameChanged(newMode);
+			m_recentMode = std::move(newMode);
+			m_controller->SetMode(m_recentMode);
+			m_ui.value->setFocus(Qt::FocusReason::OtherFocusReason);
 
-		return true;
+			if (!IsNavigation())
+				m_booksHeaderView->setFirstSectionMovable(m_recentMode == ListViewMode);
+		}
+
+		return result;
 	}
 
 	void OnCountChanged() const
