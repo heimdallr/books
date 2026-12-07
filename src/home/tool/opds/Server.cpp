@@ -461,7 +461,7 @@ private:
 					home = home.toHtmlEscaped();
 					return QHttpServerResponse(
 						"text/html",
-						QString(R"(<html><head><meta http-equiv="refresh" content="3; url=%1"></head><body><a href="%1">%2</a></body></html>)").arg(home, QChar { 0x2302 }).toUtf8()
+						QString(R"(<html><head><meta charset="UTF-8"><meta http-equiv="refresh" content="3; url=%1"></head><body><a href="%1">&#x2302;</a></body></html>)").arg(home).toUtf8()
 					);
 				},
 				[this](IRequester::Parameters& parameters) {
