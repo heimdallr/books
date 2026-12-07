@@ -1155,6 +1155,8 @@ public:
 
 	~Impl() override
 	{
+		m_stopRequested = true;
+		m_executor.reset();
 		LogErrors();
 	}
 
@@ -1176,9 +1178,13 @@ public:
 											  }
 										  )) - 1
 				                        : 0;
-				 return [this, genres, hasError = !ok](size_t) {
+				 return [this, alive = std::weak_ptr(m_lifeToken), genres, hasError = !ok](size_t) {
+					 if (!alive.lock())
+						 return;
+
 					 if (m_badFolders.size() > 5)
 						 m_badFolders = QStringList(m_badFolders.begin(), std::next(m_badFolders.begin(), 5));
+
 					 m_callback(
 						 UpdateResult { m_data.bookFolders.size(), m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, false, hasError, std::move(m_badFolders) }
 					 );
@@ -1201,7 +1207,10 @@ public:
 														 }
 													 ))
 			                                       - 1;
-						   return [this, foldersCount, genres](size_t) {
+						   return [this, alive = std::weak_ptr(m_lifeToken), foldersCount, genres](size_t) {
+							   if (!alive.lock())
+								   return;
+
 							   m_callback(UpdateResult { foldersCount, m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, m_oldDataUpdateFound });
 						   };
 					   } });
@@ -1217,6 +1226,12 @@ private: // IPool
 			QString folder;
 			{
 				std::unique_lock lock(m_foldersToParseGuard);
+				if (m_stopRequested)
+				{
+					m_foldersToParse = {};
+					m_foldersToParseCondition.notify_one();
+				}
+
 				if (m_foldersToParse.empty())
 					break;
 
@@ -1353,6 +1368,9 @@ private:
 		WriteDatabaseVersion(*m_db, m_ini(SET_DATABASE_VERSION_STATEMENT));
 
 		Parse();
+		if (m_stopRequested)
+			return;
+
 		if (const auto failsCount =
 		        TRY("store",
 		            [&] {
@@ -1362,11 +1380,15 @@ private:
 		{
 			PLOGE << "Something went wrong";
 		}
+		if (m_stopRequested)
+			return;
 
 		TRY("CollectAnnotations", [this] {
 			CollectAnnotations();
 			return 0;
 		});
+		if (m_stopRequested)
+			return;
 
 		TRY("update database", [&] {
 			return ExecuteScript(*m_db, "update database", m_ini(DB_UPDATE_SCRIPT, DEFAULT_DB_UPDATE_SCRIPT));
@@ -1576,6 +1598,8 @@ private:
 		SetUnknownGenreId();
 
 		size_t result = std::invoke(archiveParser, this);
+		if (m_stopRequested)
+			return result;
 
 		m_data.reviews.clear();
 		TRY("CollectReviews", [this] {
@@ -1629,6 +1653,9 @@ private:
 
 		for (const auto& inpxPath : GetInpxFilesInFolder(m_ini))
 		{
+			if (m_stopRequested)
+				return;
+
 			PLOGI << QString("parsing %1 started").arg(inpxPath);
 			const auto inpxContent      = ExtractInpxFileNames(inpxPath);
 			const auto [zip, zipStream] = CreateInpxArchive(inpxPath);
@@ -1880,6 +1907,9 @@ where b.FileName = ? and b.Ext = ?)");
 										return m_data.bookFolders.contains(item);
 									}))
 			{
+				if (m_stopRequested)
+					break;
+
 				const auto stream         = zip->Read(file);
 				auto       streamProvider = std::make_unique<AnnotationsParser::StreamProvider>(stream->GetStream().readAll());
 				auto       parser         = std::make_shared<AnnotationsParser>(std::move(streamProvider), books, queue, queueGuard, cv);
@@ -1908,6 +1938,9 @@ where b.FileName = ? and b.Ext = ?)");
 
 		for (auto& [folder, files] : m_foldersContent)
 		{
+			if (m_stopRequested)
+				return;
+
 			if (IsOneOf(folder, REVIEWS_FOLDER, AUTHORS_FOLDER))
 				continue;
 
@@ -2049,7 +2082,7 @@ where b.FileName = ? and b.Ext = ?)");
 
 		QCryptographicHash hash(QCryptographicHash::Md5);
 		size_t             n = 0;
-		for (auto byteArray = stream.readLine(); !byteArray.isEmpty(); byteArray = stream.readLine(), ++n)
+		for (auto byteArray = stream.readLine(); !byteArray.isEmpty() && !m_stopRequested; byteArray = stream.readLine(), ++n)
 		{
 			ProcessInpxString(rootFolder, folder, byteArray);
 			hash.addData(byteArray);
@@ -2334,6 +2367,8 @@ private:
 	const Callback                         m_callback;
 	std::shared_ptr<DB::IDatabaseWritable> m_db;
 	std::unique_ptr<IExecutor>             m_executor;
+	std::atomic_bool                       m_stopRequested { false };
+	std::shared_ptr<int>                   m_lifeToken { std::make_shared<int>() };
 
 	std::list<QString>                                                                                                       m_rawData;
 	Data                                                                                                                     m_data;
