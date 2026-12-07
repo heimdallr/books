@@ -1,3 +1,5 @@
+#include <utility>
+
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QStandardPaths>
@@ -87,18 +89,34 @@ public:
 	{
 	}
 
+	bool IsChanged() const noexcept
+	{
+		return m_changed;
+	}
+
+	bool IsRunning() const noexcept
+	{
+		return m_running;
+	}
+
 private: // ICollectionsObserver
 	void OnActiveCollectionChanged() override
 	{
+		m_changed = true;
 		m_eventLoop.exit();
 	}
 
-	void OnNewCollectionCreating(bool) override
+	void OnNewCollectionCreating(const bool running) override
 	{
+		m_running = running;
+		if (!running)
+			m_eventLoop.exit();
 	}
 
 private:
 	QEventLoop& m_eventLoop;
+	bool        m_changed { false };
+	bool        m_running { false };
 };
 
 bool CheckForStop(const QCommandLineParser& parser, Hypodermic::Container& container)
@@ -113,14 +131,14 @@ bool CheckForStop(const QCommandLineParser& parser, Hypodermic::Container& conta
 	return false;
 }
 
-void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container)
+bool SetCollection(const QCommandLineParser& parser, Hypodermic::Container& container, const bool changeAllowed, const bool restarted)
 {
 	const auto collectionController = container.resolve<ICollectionController>();
-	auto       name                 = parser.isSet(NAME) ? parser.value(NAME) : QString {};
+	auto       name                 = parser.isSet(NAME) && !restarted ? parser.value(NAME) : QString {};
 	if (name.isEmpty())
 	{
 		if (collectionController->ActiveCollectionExists())
-			return;
+			return false;
 
 		throw std::runtime_error("Active collection not found");
 	}
@@ -136,11 +154,17 @@ void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& cont
 	    it != collections.end())
 	{
 		if (collectionController->ActiveCollectionExists() && (*it)->id == collectionController->GetActiveCollectionId())
-			return;
+			return false;
 
-		return collectionController->SetActiveCollection((*it)->id);
+		if (!changeAllowed)
+			throw std::runtime_error("Collection could not be made active");
+
+		collectionController->SetActiveCollection((*it)->id);
+		return true;
 	}
 
+	if (!changeAllowed)
+		throw std::runtime_error("Collection could not be created");
 	if (!parser.isSet(DB_PATH))
 		throw std::invalid_argument("Database path required");
 	if (!parser.isSet(ARCHIVE_FOLDER))
@@ -152,11 +176,17 @@ void SetCollection(const QCommandLineParser& parser, Hypodermic::Container& cont
 	const auto collection = collectionController->CreateCollection(std::move(name), parser.value(DB_PATH), parser.value(ARCHIVE_FOLDER), parser.value(ADDITIONAL_FOLDER), parser.value(INPX_PATH));
 	collectionController->RegisterObserver(&observer);
 	collectionController->CreateCollection(*collection);
-	eventLoop.exec();
+	if (observer.IsRunning()) // the controller refuses some collections before it starts the import
+		eventLoop.exec();
 	collectionController->UnregisterObserver(&observer);
+
+	// QCoreApplication::exit (SIGINT, SIGTERM) ends this loop too
+	if (!observer.IsChanged())
+		throw std::runtime_error(observer.IsRunning() ? "Collection creation interrupted" : "Collection could not be created");
 
 	auto settings = container.resolve<ISettings>();
 	settings->Set(Constant::Settings::PREFER_OPDS_AUTOUPDATE_COLLECTION, true);
+	return true;
 }
 
 int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& logging)
@@ -201,6 +231,9 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		}
 	);
 
+	bool collectionChangeAllowed = true;
+	bool restarted               = false;
+
 	while (true)
 	{
 		std::shared_ptr<Hypodermic::Container> container;
@@ -212,7 +245,12 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		if (CheckForStop(parser, *container))
 			return 0;
 
-		SetCollection(parser, *container);
+		if (SetCollection(parser, *container, std::exchange(collectionChangeAllowed, false), restarted))
+		{
+			PLOGI << "Collection set, rebuilding the container";
+			continue;
+		}
+		collectionChangeAllowed = true;
 
 		auto settings = container->resolve<ISettings>();
 		Genre::SetSortMode(*settings);
@@ -236,6 +274,7 @@ int run(int argc, char* argv[], std::unique_ptr<Log::LoggingInitializer>& loggin
 		}
 
 		PLOGI << "App restarted";
+		restarted = true;
 	}
 }
 
