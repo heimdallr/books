@@ -1411,12 +1411,16 @@ private:
 
 		auto helpFile = QString("%1/faq/%2/index.html").arg(m_collectionController->GetActiveCollection().GetAdditionalFolder(), Loc::GetLocale(*m_settings));
 		if (!QFile::exists(helpFile))
+		{
+			delete m_ui.actionViewHelp;
 			return;
+		}
 
-		m_ui.actionViewHelp->setEnabled(true);
-		m_ui.actionViewHelp->setVisible(true);
 		connect(m_ui.actionViewHelp, &QAction::triggered, &m_self, [&, helpFile = std::move(helpFile)] {
-			QDesktopServices::openUrl(QUrl::fromLocalFile(helpFile));
+			if (!QDesktopServices::openUrl(QUrl::fromLocalFile(helpFile)))
+			{
+				PLOGW << "Cannot open " << helpFile;
+			}
 		});
 	}
 
