@@ -584,7 +584,7 @@ private: // IParser
 	{
 		auto                parsed = m_parser(m_ioDevice, Util::CommonParser::Mode::Images | Util::CommonParser::Mode::TextsStatistics);
 		ArchiveParser::Data result {
-			.annotation = std::move(parsed.annotation),
+			.annotation = parsed.annotation.replace(R"(\n)", "\n<br>"),
 			.language   = std::move(parsed.language),
 			.covers     = parsed.images | std::views::as_rvalue | std::views::transform([](auto&& item) {
 						  return IAnnotationController::IDataProvider::Cover { .name = std::move(item.id), .bytes = std::move(item.body) };
@@ -610,8 +610,7 @@ private:
 using ImageExtractorImpl = QByteArray (*)(QIODevice& stream);
 template <FileType T>
 ImageExtractorImpl GetImageExtractorImpl() noexcept = delete;
-#define IMAGE_EXTRACTOR_FILE_TYPE_ITEM(NAME)                                                                                                                                                                   \
-	template <> ImageExtractorImpl GetImageExtractorImpl<FileType::NAME>() noexcept { return &NAME::GetCover; }
+#define IMAGE_EXTRACTOR_FILE_TYPE_ITEM(NAME) template <> ImageExtractorImpl GetImageExtractorImpl<FileType::NAME>() noexcept { return &NAME::GetCover; }
 IMAGE_EXTRACTOR_FILE_TYPE_ITEMS_X_MACRO
 #undef IMAGE_EXTRACTOR_FILE_TYPE_ITEM
 

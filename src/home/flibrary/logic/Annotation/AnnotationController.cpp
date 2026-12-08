@@ -637,7 +637,7 @@ private:
 				  };
 
 				  auto sourceLib  = singleQuery("select b.SourceLib from Books b where b.BookID = ?");
-				  auto annotation = singleQuery("select Text from Annotations where BookID = ?");
+				  auto annotation = singleQuery("select Text from Annotations where BookID = ?").replace(R"(\n)", "\n<br>");
 
 				  if (!IsOneOf(m_navigationMode, NavigationMode::Unknown, NavigationMode::History))
 					  m_databaseProvider->ExecuteWritable(
