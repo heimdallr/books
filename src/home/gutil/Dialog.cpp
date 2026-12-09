@@ -2,11 +2,11 @@
 
 #include <QApplication>
 #include <QCheckBox>
-#include <QInputDialog>
 #include <QTimer>
 
 #include "interface/localization.h"
 
+#include "Hypodermic/Hypodermic.h"
 #include "platformgui/PlatformGuiUtil.h"
 #include "utilgui/GeometryRestorable.h"
 
@@ -22,8 +22,9 @@ constexpr auto INPUT_DIALOG_GEOMETRY_KEY = "ui/InputDialog/Geometry";
 
 }
 
-Dialog::Dialog(std::shared_ptr<IParentWidgetProvider> parentProvider, std::shared_ptr<ISettings> settings)
-	: m_parentProvider { std::move(parentProvider) }
+Dialog::Dialog(Hypodermic::Container& container, std::shared_ptr<IParentWidgetProvider> parentProvider, std::shared_ptr<ISettings> settings)
+	: m_container { container }
+	, m_parentProvider { std::move(parentProvider) }
 	, m_settings { std::move(settings) }
 {
 	PLOGV << "Dialog created";
@@ -36,39 +37,36 @@ Dialog::~Dialog()
 
 QMessageBox::StandardButton Dialog::Show(const QMessageBox::Icon icon, const QString& title, DialogInitializer& initializer) const
 {
-	auto*       parent = m_parentProvider->GetWidget();
-	QMessageBox msgBox(parent);
-	msgBox.setFont(parent ? parent->font() : QApplication::font());
-	msgBox.setIcon(icon);
-	msgBox.setWindowTitle(title);
-	msgBox.setTextFormat(Qt::RichText);
-	msgBox.setText(initializer.text);
-	msgBox.setStandardButtons(initializer.buttons);
-	msgBox.setDefaultButton(initializer.defaultButton);
+	const auto msgBox = m_container.resolve<IMessageBox>();
+	msgBox->SetIcon(icon);
+	msgBox->SetTitle(title);
+	msgBox->SetText(initializer.text);
+	msgBox->SetButtons(initializer.buttons, initializer.defaultButton);
 
 	if (!initializer.checkboxText.isEmpty())
 	{
-		auto* checkBox = new QCheckBox(initializer.checkboxText, &msgBox);
-		msgBox.setCheckBox(checkBox);
+		auto* checkBox = msgBox->AddCheckBox(initializer.checkboxText);
 		QObject::connect(checkBox, &QCheckBox::CHECK_STATE_CHANGED, [&](const CHECK_STATE checkState) {
 			initializer.checked = static_cast<Qt::CheckState>(checkState);
 		});
 	}
 
-	msgBox.show();
-	MoveToParentCenter(msgBox);
+	msgBox->Show();
+	if (auto* widget = msgBox->GetWidget())
+		MoveToParentCenter(*widget);
 
-	return static_cast<QMessageBox::StandardButton>(msgBox.exec());
+	return static_cast<QMessageBox::StandardButton>(msgBox->Exec());
 }
 
-#define STANDARD_DIALOG_ITEM(NAME)                                                                                                                                                                             \
-	NAME##Dialog::NAME##Dialog(std::shared_ptr<IParentWidgetProvider> parentProvider, std::shared_ptr<ISettings> settings) : Dialog(std::move(parentProvider), std::move(settings)) {}
+#define STANDARD_DIALOG_ITEM(NAME)                                                                                                                           \
+	NAME##Dialog::NAME##Dialog(Hypodermic::Container& container, std::shared_ptr<IParentWidgetProvider> parentProvider, std::shared_ptr<ISettings> settings) \
+		: Dialog(container, std::move(parentProvider), std::move(settings)) {}
 STANDARD_DIALOG_ITEMS_X_MACRO
 #undef STANDARD_DIALOG_ITEM
 
-#define NO_GET_TEXT(NAME)                                                                                                                                                                                      \
-	QString NAME##Dialog::GetText(const QString & /*title*/, const QString & /*label*/, const QString & /*text*/, const QStringList & /*comboBoxItems*/, QLineEdit::EchoMode /*mode*/) const {                 \
-		throw std::runtime_error("not implemented");                                                                                                                                                           \
+#define NO_GET_TEXT(NAME)                                                                                                                                                                      \
+	QString NAME##Dialog::GetText(const QString & /*title*/, const QString & /*label*/, const QString & /*text*/, const QStringList & /*comboBoxItems*/, QLineEdit::EchoMode /*mode*/) const { \
+		throw std::runtime_error("not implemented");                                                                                                                                           \
 	}
 NO_GET_TEXT(Error)
 NO_GET_TEXT(Info)
@@ -76,8 +74,7 @@ NO_GET_TEXT(Question)
 NO_GET_TEXT(Warning)
 #undef NO_GET_TEXT
 
-#define NO_SHOW(NAME)                                                                                                                                                                                          \
-	QMessageBox::StandardButton NAME##Dialog::Show(DialogInitializer &) const { throw std::runtime_error("not implemented"); }
+#define NO_SHOW(NAME) QMessageBox::StandardButton NAME##Dialog::Show(DialogInitializer &) const { throw std::runtime_error("not implemented"); }
 NO_SHOW(InputText)
 #undef NO_SHOW
 
@@ -103,23 +100,27 @@ QMessageBox::StandardButton ErrorDialog::Show(DialogInitializer& initializer) co
 
 QString InputTextDialog::GetText(const QString& title, const QString& label, const QString& text, const QStringList& comboBoxItems, const QLineEdit::EchoMode mode) const
 {
-	auto*        parent = m_parentProvider->GetWidget();
-	QInputDialog inputDialog(parent);
-	inputDialog.setFont(parent->font());
-	inputDialog.setWindowTitle(title);
-	inputDialog.setLabelText(label);
-	inputDialog.setTextEchoMode(mode);
-	inputDialog.setTextValue(text);
+	const auto inputDialog = m_container.resolve<IInputDialog>();
+	inputDialog->SetWindowTitle(title);
+	inputDialog->SetLabelText(label);
+	inputDialog->SetTextEchoMode(mode);
+	inputDialog->SetTextValue(text);
 
 	if (!comboBoxItems.isEmpty())
-		inputDialog.setComboBoxItems(comboBoxItems);
+		inputDialog->SetComboBoxItems(comboBoxItems);
 
-	QObject::connect(&inputDialog, &QDialog::finished, &inputDialog, [&] {
-		m_settings->Set(INPUT_DIALOG_GEOMETRY_KEY, inputDialog.geometry());
-	});
-	QTimer::singleShot(0, &inputDialog, [&] {
-		if (auto geometry = m_settings->Get(INPUT_DIALOG_GEOMETRY_KEY); geometry.isValid())
-			Platform::SetGeometry(inputDialog, geometry.toRect());
-	});
-	return inputDialog.exec() == QDialog::Accepted ? inputDialog.textValue() : QString {};
+	if (auto* dialog = inputDialog->GetDialog())
+	{
+		QObject::connect(dialog, &QDialog::finished, dialog, [this, dialog] {
+			m_settings->Set(INPUT_DIALOG_GEOMETRY_KEY, dialog->geometry());
+		});
+
+		QTimer::singleShot(0, dialog, [this, inputDialog] {
+			if (auto geometry = m_settings->Get(INPUT_DIALOG_GEOMETRY_KEY); geometry.isValid())
+				if (auto* dialog = inputDialog->GetDialog())
+					Platform::SetGeometry(*dialog, geometry.toRect());
+		});
+	}
+
+	return inputDialog->Exec() == QDialog::Accepted ? inputDialog->GetTextValue() : QString {};
 }
