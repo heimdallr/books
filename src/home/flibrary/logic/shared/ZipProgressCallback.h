@@ -3,7 +3,7 @@
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
-#include "interface/logic/ILogicFactory.h"
+#include "interface/logic/IProgressController.h"
 
 #include "zip.h"
 
@@ -14,7 +14,7 @@ class ZipProgressCallback final : public Zip::ProgressCallback
 	NON_COPY_MOVABLE(ZipProgressCallback)
 
 public:
-	explicit ZipProgressCallback(const std::shared_ptr<const ILogicFactory>& logicFactory);
+	explicit ZipProgressCallback(std::shared_ptr<IProgressController> progressController);
 	~ZipProgressCallback() override;
 
 public:

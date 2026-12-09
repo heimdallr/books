@@ -238,8 +238,6 @@ struct LogicFactory::Impl final
 	std::vector<std::shared_ptr<ITemporaryDir>> temporaryDirs;
 	std::shared_ptr<ITemporaryDir>              singleTemporaryDir;
 
-	std::mutex                           progressControllerGuard;
-	std::shared_ptr<IProgressController> progressController;
 	std::unordered_map<QString, QString> genreParents;
 
 	explicit Impl(Hypodermic::Container& container)
@@ -366,9 +364,7 @@ std::shared_ptr<ISettings> LogicFactory::CreateSettingsDecorator(std::shared_ptr
 
 std::shared_ptr<Zip::ProgressCallback> LogicFactory::CreateZipProgressCallback(std::shared_ptr<IProgressController> progressController) const
 {
-	m_impl->progressControllerGuard.lock();
-	m_impl->progressController = std::move(progressController);
-	return m_impl->container.resolve<ZipProgressCallback>();
+	return std::make_shared<ZipProgressCallback>(std::move(progressController));
 }
 
 std::shared_ptr<ILogicFactory::ITemporaryDir> LogicFactory::CreateTemporaryDir(const bool singleInstance) const
@@ -454,11 +450,4 @@ void LogicFactory::FindBook(const NavigationMode navigationMode, const QString& 
 		settings->Set(QString(Constant::Settings::RECENT_NAVIGATION_ID_KEY).arg(collection.id, QString("%1/").arg(Loc::NAVIGATION), navigationName), navigationId);
 
 	navigationController->SetMode(navigationName);
-}
-
-std::shared_ptr<IProgressController> LogicFactory::GetProgressController() const
-{
-	auto result = std::move(m_impl->progressController);
-	m_impl->progressControllerGuard.unlock();
-	return result;
 }

@@ -30,8 +30,8 @@ struct ZipProgressCallback::Impl
 	}
 };
 
-ZipProgressCallback::ZipProgressCallback(const std::shared_ptr<const ILogicFactory>& logicFactory)
-	: m_impl(logicFactory->GetProgressController())
+ZipProgressCallback::ZipProgressCallback(std::shared_ptr<IProgressController> progressController)
+	: m_impl(std::move(progressController))
 {
 	PLOGV << "ZipProgressCallback created";
 }
