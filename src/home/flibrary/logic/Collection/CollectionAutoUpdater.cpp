@@ -111,7 +111,7 @@ private:
 
 		PLOGD << "Update started";
 		const auto& collection = m_collectionProvider->GetActiveCollection();
-		m_parser  = std::make_unique<Inpx::Parser>();
+		m_parser               = std::make_unique<Inpx::Parser>();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
 		auto callback          = [this, tmpDir = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) {
 			if (updateResult.oldDataUpdateFound)

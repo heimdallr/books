@@ -55,7 +55,7 @@ public:
 		std::shared_ptr<IAnnotationController>          annotationController,
 		std::shared_ptr<AnnotationWidget>               annotationWidget,
 		std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-		std::shared_ptr<ILocaleController>               localeController,
+		std::shared_ptr<ILocaleController>              localeController,
 		std::shared_ptr<ILogController>                 logController,
 		std::shared_ptr<ProgressBar>                    progressBar,
 		std::shared_ptr<LogItemDelegate>                logItemDelegate,
