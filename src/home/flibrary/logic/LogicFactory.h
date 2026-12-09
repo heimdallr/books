@@ -46,9 +46,6 @@ private: // ILogicFactory
 
 	void FindBook(NavigationMode navigationMode, const QString& navigationId, long long bookId) const override;
 
-public: // special
-	[[nodiscard]] std::shared_ptr<IProgressController> GetProgressController() const override;
-
 private:
 	struct Impl;
 	std::unique_ptr<Impl> m_impl;

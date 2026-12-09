@@ -34,7 +34,6 @@ public:
 	MOCK_METHOD(Util::ExtractedBooks, GetExtractedBooks, (QAbstractItemModel * model, const QModelIndex& index, const QList<QModelIndex>& indexList), (const, override));
 	MOCK_METHOD(Util::ExtractedBook, GetCurrentExtractedBook, (), (const, override));
 	MOCK_METHOD(void, FindBook, (NavigationMode navigationMode, const QString& navigationId, long long bookId), (const, override));
-	MOCK_METHOD(std::shared_ptr<IProgressController>, GetProgressController, (), (const, override));
 };
 
 static_assert(!std::is_abstract_v<MockLogicFactory>, "MockLogicFactory is abstract!");

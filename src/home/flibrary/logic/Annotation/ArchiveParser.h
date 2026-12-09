@@ -46,7 +46,7 @@ public:
 	};
 
 public:
-	ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, std::shared_ptr<const ILogicFactory> logicFactory);
+	ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController);
 	~ArchiveParser();
 
 public:
