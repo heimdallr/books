@@ -7,6 +7,7 @@
 #include "interface/logic/IDataProvider.h"
 
 #include "logic/data/BooksTreeGenerator.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockAuthorAnnotationController.h"
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockDataProvider.h"
@@ -15,9 +16,9 @@
 #include "mock/logic/MockFilterProvider.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/database.h"
+#include "unit-test-util/di.h"
 
 #include "Constant.h"
-#include "di.h"
 #include "zip.h"
 
 namespace {
@@ -49,7 +50,8 @@ struct DataProviderTest : testing::Test
 	DATA_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 #undef DATA_PROVIDER_TEST_MOCK_ITEM
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
+		DiLogic(builder, container);
 #define DATA_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		DATA_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 #undef DATA_PROVIDER_TEST_MOCK_ITEM

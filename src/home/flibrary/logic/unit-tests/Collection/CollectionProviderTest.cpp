@@ -10,13 +10,13 @@
 #include "interface/logic/ICollectionProvider.h"
 
 #include "logic/Collection/CollectionImpl.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockLogicFactory.h"
 #include "mock/logic/MockTaskQueue.h"
 #include "mock/ui/MockUiFactory.h"
 #include "unit-test-util/database.h"
-
-#include "di.h"
+#include "unit-test-util/di.h"
 
 namespace {
 
@@ -37,7 +37,8 @@ struct CollectionProviderTest : testing::Test
 	COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 #undef COLLECTION_PROVIDER_TEST_MOCK_ITEM
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
 #define COLLECTION_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 #undef COLLECTION_PROVIDER_TEST_MOCK_ITEM

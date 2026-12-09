@@ -12,6 +12,7 @@
 #include "database/mock/MockQuery.h"
 #include "database/mock/MockTransaction.h"
 #include "gutil/mock/MockParentWidgetProvider.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockAbstractItemModel.h"
 #include "mock/logic/MockAnnotationController.h"
 #include "mock/logic/MockAuthorAnnotationController.h"
@@ -39,8 +40,7 @@
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/book.h"
 #include "unit-test-util/database.h"
-
-#include "di.h"
+#include "unit-test-util/di.h"
 
 namespace {
 
@@ -172,7 +172,8 @@ struct LogicFactoryTest : testing::Test
 	LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
 #undef LOGIC_FACTORY_TEST_MOCK_ITEM
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
 #define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
 #undef LOGIC_FACTORY_TEST_MOCK_ITEM

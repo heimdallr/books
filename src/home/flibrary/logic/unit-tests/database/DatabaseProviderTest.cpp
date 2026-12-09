@@ -6,6 +6,7 @@
 #include "interface/logic/IDatabaseProvider.h"
 
 #include "Hypodermic/Hypodermic.h"
+#include "logic/di_logic.h"
 #include "mock/database/MockCommand.h"
 #include "mock/database/MockDatabase.h"
 #include "mock/database/MockDatabaseFactory.h"
@@ -14,8 +15,7 @@
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockLogicFactory.h"
 #include "mock/util/MockExecutor.h"
-
-#include "di.h"
+#include "unit-test-util/di.h"
 
 using namespace HomeCompa::Flibrary::Test;
 using namespace HomeCompa::Flibrary;
@@ -40,7 +40,8 @@ struct DatabaseProviderTest : testing::Test
 	std::shared_ptr<MockCollectionProvider> collectionProvider { std::make_shared<testing::StrictMock<MockCollectionProvider>>() };
 	std::shared_ptr<DB::Test::MockFactory>  databaseFactory { std::make_shared<testing::StrictMock<DB::Test::MockFactory>>() };
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	HomeCompa::Test::DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
+		DiLogic(builder, container);
 		builder.registerInstance(databaseFactory).as<DB::IFactory>();
 		builder.registerInstance(collectionProvider).as<ICollectionProvider>();
 		builder.registerInstance(logicFactory).as<ILogicFactory>();

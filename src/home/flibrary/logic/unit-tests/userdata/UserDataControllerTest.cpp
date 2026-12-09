@@ -9,14 +9,14 @@
 #include "interface/logic/IUserDataController.h"
 
 #include "database/mock/MockDatabase.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockDatabaseProvider.h"
 #include "mock/ui/MockUiFactory.h"
 #include "unit-test-util/database.h"
+#include "unit-test-util/di.h"
 #include "util/xml/SaxParser.h"
 #include "util/xml/XmlAttributes.h"
 #include "util/xml/XmlWriter.h"
-
-#include "di.h"
 
 using namespace HomeCompa::DB::Test;
 using namespace HomeCompa::DB;
@@ -182,7 +182,8 @@ struct UserDataControllerTest : testing::Test
 	std::shared_ptr<MockDatabaseProvider> databaseProvider { std::make_shared<testing::StrictMock<MockDatabaseProvider>>() };
 	std::shared_ptr<MockUiFactory>        uiFactory { std::make_shared<testing::StrictMock<MockUiFactory>>() };
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
 		builder.registerInstance(databaseProvider).as<IDatabaseProvider>();
 		builder.registerInstance(uiFactory).as<IUiFactory>();
 	} };

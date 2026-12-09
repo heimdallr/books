@@ -2,12 +2,14 @@
 
 #include "Hypodermic/Hypodermic.h"
 
-namespace HomeCompa::Flibrary::Test {
+#include "export/unit-test-util.h"
 
-class DI
+namespace HomeCompa::Test {
+
+class UNIT_TEST_UTIL_EXPORT DI
 {
 public:
-	explicit DI(const std::function<void(Hypodermic::ContainerBuilder& builder, Hypodermic::Container& container)>& init);
+	DI(const std::function<void(Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container)>& init);
 	~DI();
 
 public:
