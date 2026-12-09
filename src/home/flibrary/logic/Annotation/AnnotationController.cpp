@@ -302,7 +302,6 @@ ENABLE_BITMASK_OPERATORS(Ready);
 class AnnotationController::Impl final
     : public Observable<IObserver>
     , public IDataProvider
-    , public std::enable_shared_from_this<Impl>
     , IProgressController::IObserver
     , IJokeRequester::IClient
     , IFilterProvider::IObserver
@@ -566,8 +565,8 @@ private:
 
 		m_databaseProvider->Execute(
 			{ "Get database book info",
-			  [this, alive = weak_from_this(), id = m_currentBookId.toLongLong()](DB::IDatabase& db) {
-				  return [this, alive, book = CreateBook(db, id)](size_t) mutable {
+			  [this, alive = std::weak_ptr { m_aliveMark }, id = m_currentBookId.toLongLong()](DB::IDatabase& db) mutable {
+				  return [this, alive = std::move(alive), book = CreateBook(db, id)](size_t) mutable {
 					  if (!alive.expired() && book->GetId() == m_currentBookId)
 						  ExtractInfo(std::move(book));
 				  };
@@ -590,7 +589,7 @@ private:
 		auto parser     = ILogicFactory::Lock(m_logicFactory)->CreateArchiveParser();
 		m_archiveParser = parser;
 
-		(*m_executor)({ "Get archive book info", [this, alive = weak_from_this(), book = std::move(book), parser = std::move(parser)](auto&) mutable {
+		(*m_executor)({ "Get archive book info", [this, alive = std::weak_ptr { m_aliveMark }, book = std::move(book), parser = std::move(parser)](auto&) mutable {
 						   const auto progressController = parser->GetProgressController();
 						   progressController->RegisterObserver(this);
 						   m_archiveParserProgressController = progressController;
@@ -613,22 +612,22 @@ private:
 		IDatabaseProvider::Task<DB::IDatabaseWritable> addToHistory;
 		if (!IsOneOf(m_navigationMode, NavigationMode::Unknown, NavigationMode::History))
 			addToHistory = { "add to history",
-				             [bookId    = book->GetId().toLongLong(),
+			                 [bookId    = book->GetId().toLongLong(),
 				              tableName = m_historyTableName,
 				              indexName = m_historyWriteCounter.fetch_add(1) == 10 ? DatabaseUtil::GetHistoryIndexName(*m_settings) : std::string {}](DB::IDatabaseWritable& dbHistory) {
-					             const auto tr = dbHistory.CreateTransaction();
-					             tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", tableName))->Execute(bookId);
-					             if (!indexName.empty())
-						             tr->CreateCommand(std::format("analyze {}", indexName))->Execute();
-					             tr->Commit();
-					             return [](size_t) {
-					             };
-				             } };
+								 const auto tr = dbHistory.CreateTransaction();
+								 tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", tableName))->Execute(bookId);
+								 if (!indexName.empty())
+									 tr->CreateCommand(std::format("analyze {}", indexName))->Execute();
+								 tr->Commit();
+								 return [](size_t) {
+								 };
+							 } };
 
 		m_databaseProvider->Execute(
 			{ "Get database book additional info",
 			  [this,
-			   alive            = weak_from_this(),
+			   alive            = std::weak_ptr { m_aliveMark },
 			   book             = std::move(book),
 			   databaseProvider = m_databaseProvider.get(),
 			   addToHistory     = std::move(addToHistory),
@@ -664,8 +663,6 @@ private:
 
 				  if (addToHistory.task)
 					  databaseProvider->ExecuteWritable(std::move(addToHistory));
-				  {
-				  }
 
 				  return [this,
 				          alive            = std::move(alive),
@@ -835,6 +832,8 @@ private:
 
 	const std::string m_historyTableName { DatabaseUtil::GetHistoryTableName(*m_settings) };
 	std::atomic_int   m_historyWriteCounter { 0 };
+
+	std::shared_ptr<int> m_aliveMark { std::make_shared<int>() };
 };
 
 AnnotationController::AnnotationController(

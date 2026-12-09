@@ -18,13 +18,13 @@
 #include "database/mock/MockCommand.h"
 #include "database/mock/MockDatabase.h"
 #include "database/mock/MockTransaction.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockDatabaseProvider.h"
 #include "mock/logic/MockFilterProvider.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/database.h"
-
-#include "di.h"
+#include "unit-test-util/di.h"
 
 namespace {
 
@@ -34,14 +34,19 @@ using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
 using namespace HomeCompa;
 
+#define ANNOTATION_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO     \
+ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(Settings)            \
+ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(CollectionProvider)  \
+ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(DatabaseProvider)    \
+ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(FilterProvider)
+
 struct AnnotationControllerTest : testing::Test
 {
 	CollectionTest collection;
 
-	std::shared_ptr<testing::NiceMock<MockSettings>>           settings { std::make_shared<testing::NiceMock<MockSettings>>() };
-	std::shared_ptr<testing::NiceMock<MockCollectionProvider>> collectionProvider { std::make_shared<testing::NiceMock<MockCollectionProvider>>() };
-	std::shared_ptr<testing::NiceMock<MockDatabaseProvider>>   databaseProvider { std::make_shared<testing::NiceMock<MockDatabaseProvider>>() };
-	std::shared_ptr<testing::NiceMock<MockFilterProvider>>     filterProvider { std::make_shared<testing::NiceMock<MockFilterProvider>>() };
+#define ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::NiceMock<Mock##NAME>> m_##NAME = std::make_shared<testing::NiceMock<Mock##NAME>>();
+	ANNOTATION_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO
+#undef ANNOTATION_CONTROLLER_TEST_MOCK_ITEM
 
 	std::vector<IDatabaseProvider::Task<DB::IDatabase>>         tasks;
 	std::vector<IDatabaseProvider::Task<DB::IDatabaseWritable>> writableTasks;
@@ -52,30 +57,30 @@ struct AnnotationControllerTest : testing::Test
 	std::promise<void> parseStarted;
 	std::once_flag     parseStartedFlag;
 
-	std::unique_ptr<DI> di { std::make_unique<DI>([this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
-		builder.registerInstance(settings).as<ISettings>();
-		builder.registerInstance(collectionProvider).as<ICollectionProvider>();
-		builder.registerInstance(databaseProvider).as<IDatabaseProvider>();
-		builder.registerInstance(filterProvider).as<IFilterProvider>();
+	std::unique_ptr<DI> di { std::make_unique<DI>([this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
+#define ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		ANNOTATION_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO
+#undef ANNOTATION_CONTROLLER_TEST_MOCK_ITEM
 	}) };
 
 	std::shared_ptr<IAnnotationController> controller;
 
 	void SetUp() override
 	{
-		ON_CALL(*collectionProvider, ActiveCollectionExists).WillByDefault(testing::Return(true));
-		ON_CALL(testing::Const(*collectionProvider), GetActiveCollection()).WillByDefault([this]() -> const Collection& {
+		ON_CALL(*m_CollectionProvider, ActiveCollectionExists).WillByDefault(testing::Return(true));
+		ON_CALL(testing::Const(*m_CollectionProvider), GetActiveCollection()).WillByDefault([this]() -> const Collection& {
 			if (QThread::currentThread() != QCoreApplication::instance()->thread())
 				std::call_once(parseStartedFlag, [this] {
 					parseStarted.set_value();
 				});
 			return collection;
 		});
-		ON_CALL(*databaseProvider, Execute).WillByDefault([this](IDatabaseProvider::Task<DB::IDatabase>&& task, int) {
+		ON_CALL(*m_DatabaseProvider, Execute).WillByDefault([this](IDatabaseProvider::Task<DB::IDatabase>&& task, int) {
 			tasks.emplace_back(std::move(task));
 			return tasks.size();
 		});
-		ON_CALL(*databaseProvider, ExecuteWritable).WillByDefault([this](IDatabaseProvider::Task<DB::IDatabaseWritable>&& task, int) {
+		ON_CALL(*m_DatabaseProvider, ExecuteWritable).WillByDefault([this](IDatabaseProvider::Task<DB::IDatabaseWritable>&& task, int) {
 			writableTasks.emplace_back(std::move(task));
 			return writableTasks.size();
 		});
@@ -112,9 +117,9 @@ struct AnnotationControllerTest : testing::Test
 
 	void ReleaseControllerDependencies()
 	{
-		settings.reset();
-		collectionProvider.reset();
-		filterProvider.reset();
+		m_Settings.reset();
+		m_CollectionProvider.reset();
+		m_FilterProvider.reset();
 	}
 
 	static void DeliverQueuedResults()
