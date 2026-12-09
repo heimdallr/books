@@ -39,12 +39,6 @@ consteval QMessageBox::Icon GetIcon<IInfoDialog>() noexcept
 }
 
 template <>
-consteval QMessageBox::Icon GetIcon<IInputTextDialog>() noexcept
-{
-	return QMessageBox::Information;
-}
-
-template <>
 consteval QMessageBox::Icon GetIcon<IQuestionDialog>() noexcept
 {
 	return QMessageBox::Question;
