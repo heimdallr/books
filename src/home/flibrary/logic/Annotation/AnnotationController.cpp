@@ -565,9 +565,9 @@ private:
 
 		m_databaseProvider->Execute(
 			{ "Get database book info",
-			  [&, id = m_currentBookId.toLongLong()](DB::IDatabase& db) {
-				  return [this, book = CreateBook(db, id)](size_t) mutable {
-					  if (book->GetId() == m_currentBookId)
+			  [this, alive = std::weak_ptr { m_aliveMark }, id = m_currentBookId.toLongLong()](DB::IDatabase& db) mutable {
+				  return [this, alive = std::move(alive), book = CreateBook(db, id)](size_t) mutable {
+					  if (!alive.expired() && book->GetId() == m_currentBookId)
 						  ExtractInfo(std::move(book));
 				  };
 			  } },
@@ -589,13 +589,13 @@ private:
 		auto parser     = ILogicFactory::Lock(m_logicFactory)->CreateArchiveParser();
 		m_archiveParser = parser;
 
-		(*m_executor)({ "Get archive book info", [this, book = std::move(book), parser = std::move(parser)](auto&) mutable {
+		(*m_executor)({ "Get archive book info", [this, alive = std::weak_ptr { m_aliveMark }, book = std::move(book), parser = std::move(parser)](auto&) mutable {
 						   const auto progressController = parser->GetProgressController();
 						   progressController->RegisterObserver(this);
 						   m_archiveParserProgressController = progressController;
 						   auto data                         = parser->Parse(*book);
-						   return [this, book = std::move(book), data = std::move(data)](size_t) mutable {
-							   if (book->GetId() != m_currentBookId)
+						   return [this, alive = std::move(alive), book = std::move(book), data = std::move(data)](size_t) mutable {
+							   if (alive.expired() || book->GetId() != m_currentBookId)
 								   return;
 
 							   m_archiveData  = std::move(data);
@@ -609,15 +609,37 @@ private:
 
 	void ExtractDatabaseInfo(IDataItem::Ptr book)
 	{
+		IDatabaseProvider::Task<DB::IDatabaseWritable> addToHistory;
+		if (!IsOneOf(m_navigationMode, NavigationMode::Unknown, NavigationMode::History))
+			addToHistory = { "add to history",
+			                 [bookId    = book->GetId().toLongLong(),
+				              tableName = m_historyTableName,
+				              indexName = m_historyWriteCounter.fetch_add(1) == 10 ? DatabaseUtil::GetHistoryIndexName(*m_settings) : std::string {}](DB::IDatabaseWritable& dbHistory) {
+								 const auto tr = dbHistory.CreateTransaction();
+								 tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", tableName))->Execute(bookId);
+								 if (!indexName.empty())
+									 tr->CreateCommand(std::format("analyze {}", indexName))->Execute();
+								 tr->Commit();
+								 return [](size_t) {
+								 };
+							 } };
+
 		m_databaseProvider->Execute(
 			{ "Get database book additional info",
-			  [this, book = std::move(book)](DB::IDatabase& db) mutable {
+			  [this,
+			   alive            = std::weak_ptr { m_aliveMark },
+			   book             = std::move(book),
+			   databaseProvider = m_databaseProvider.get(),
+			   addToHistory     = std::move(addToHistory),
+			   filterEnabled    = m_filterProvider->IsFilterEnabled() ? 1 : 0,
+			   reviewsFolder    = m_showReviews ? m_collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + Inpx::REVIEWS_FOLDER : QString {},
+			   reviewsSortMode  = m_settings->Get("Preferences/AnnotationReviewSortMode", QString { "Time" }).toStdString()](DB::IDatabase& db) mutable {
 				  const auto bookId   = book->GetId().toLongLong();
-				  auto       series   = CreateDictionary(db, std::format(SERIES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSeriesItem);
-				  auto       authors  = CreateDictionary(db, std::format(AUTHORS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateFullAuthorItem);
-				  auto       genres   = CreateDictionary(db, std::format(GENRES_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       series   = CreateDictionary(db, std::format(SERIES_QUERY, filterEnabled), bookId, &DatabaseUtil::CreateSeriesItem);
+				  auto       authors  = CreateDictionary(db, std::format(AUTHORS_QUERY, filterEnabled), bookId, &DatabaseUtil::CreateFullAuthorItem);
+				  auto       genres   = CreateDictionary(db, std::format(GENRES_QUERY, filterEnabled), bookId, &DatabaseUtil::CreateSimpleListItem);
 				  auto       groups   = CreateDictionary(db, GROUPS_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
-				  auto       keywords = CreateDictionary(db, std::format(KEYWORDS_QUERY, m_filterProvider->IsFilterEnabled() ? 1 : 0), bookId, &DatabaseUtil::CreateSimpleListItem);
+				  auto       keywords = CreateDictionary(db, std::format(KEYWORDS_QUERY, filterEnabled), bookId, &DatabaseUtil::CreateSimpleListItem);
 				  auto       folder   = CreateDictionary(db, FOLDER_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
 				  auto       update   = CreateDictionary(db, UPDATE_QUERY, bookId, &DatabaseUtil::CreateSimpleListItem);
 
@@ -639,22 +661,11 @@ private:
 				  auto sourceLib  = singleQuery("select b.SourceLib from Books b where b.BookID = ?");
 				  auto annotation = singleQuery("select Text from Annotations where BookID = ?").replace(R"(\n)", "\n<br>");
 
-				  if (!IsOneOf(m_navigationMode, NavigationMode::Unknown, NavigationMode::History))
-					  m_databaseProvider->ExecuteWritable(
-						  { "add to history", [this, bookId = book->GetId().toLongLong()](DB::IDatabaseWritable& dbHistory) {
-							   const auto tr = dbHistory.CreateTransaction();
-							   tr->CreateCommand(std::format("INSERT OR REPLACE INTO {} (BookID, CreatedAt) VALUES (?, datetime('now', 'localtime'))", m_historyTableName))->Execute(bookId);
-							   if (m_historyWriteCounter.fetch_add(1) == 10)
-								   tr->CreateCommand(std::format("analyze {}", DatabaseUtil::GetHistoryIndexName(*m_settings)))->Execute();
-							   tr->Commit();
-							   return [](size_t) {
-							   };
-						   } }
-					  );
-				  {
-				  }
+				  if (addToHistory.task)
+					  databaseProvider->ExecuteWritable(std::move(addToHistory));
 
 				  return [this,
+				          alive            = std::move(alive),
 				          book             = std::move(book),
 				          series           = std::move(series),
 				          authors          = std::move(authors),
@@ -666,8 +677,8 @@ private:
 				          update           = std::move(update),
 				          sourceLib        = std::move(sourceLib),
 				          annotation       = std::move(annotation),
-				          reviews          = CollectReviews(db, bookId)](size_t) mutable {
-					  if (book->GetId() != m_currentBookId)
+				          reviews          = CollectReviews(db, bookId, reviewsFolder, reviewsSortMode)](size_t) mutable {
+					  if (alive.expired() || book->GetId() != m_currentBookId)
 						  return;
 
 					  m_book              = std::move(book);
@@ -692,9 +703,9 @@ private:
 		);
 	}
 
-	Reviews CollectReviews(DB::IDatabase& db, const long long bookId) const
+	static Reviews CollectReviews(DB::IDatabase& db, const long long bookId, const QString& archivesFolder, const std::string& reviewsSortMode)
 	{
-		if (!m_showReviews)
+		if (archivesFolder.isEmpty())
 			return {};
 
 		std::vector<std::pair<QString, QString>> reviewFolders;
@@ -702,7 +713,6 @@ private:
 			for (const auto query = db.CreateQuery(REVIEWS_QUERY, bookId); auto& rec : *query)
 				reviewFolders.emplace_back(rec.Get<const char*>(0), rec.Get<const char*>(1));
 		}
-		const auto archivesFolder = m_collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + Inpx::REVIEWS_FOLDER;
 
 		Reviews reviews;
 		for (const auto& [uid, reviewFolder] : reviewFolders)
@@ -735,8 +745,7 @@ private:
 			}
 		}
 
-		const auto reviewsSortMode = m_settings->Get("Preferences/AnnotationReviewSortMode", QString { "Time" }).toStdString();
-		const auto invoker         = FindSecond(REVIEW_SORTERS, reviewsSortMode.data(), REVIEW_SORTER_DEFAULT, PszComparer {});
+		const auto invoker = FindSecond(REVIEW_SORTERS, reviewsSortMode.data(), REVIEW_SORTER_DEFAULT, PszComparer {});
 		std::invoke(invoker, std::ref(reviews));
 
 		return reviews;
@@ -823,6 +832,8 @@ private:
 
 	const std::string m_historyTableName { DatabaseUtil::GetHistoryTableName(*m_settings) };
 	std::atomic_int   m_historyWriteCounter { 0 };
+
+	std::shared_ptr<int> m_aliveMark { std::make_shared<int>() };
 };
 
 AnnotationController::AnnotationController(
