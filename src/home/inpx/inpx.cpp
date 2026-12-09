@@ -1168,7 +1168,7 @@ public:
 			return processed;
 		};
 		(*m_executor)(
-			{ "Create collection", [&, process](auto&) {
+			{ "Create collection", [&, process, alive = std::weak_ptr { m_aliveToken }](auto&) mutable {
 				 const auto ok = TRY("create collection", process);
 
 				 const auto genres = ok ? static_cast<size_t>(std::ranges::count_if(
@@ -1178,8 +1178,8 @@ public:
 											  }
 										  )) - 1
 				                        : 0;
-				 return [this, alive = std::weak_ptr(m_lifeToken), genres, hasError = !ok](size_t) {
-					 if (!alive.lock())
+				 return [this, alive = std::move(alive), genres, hasError = !ok](size_t) {
+					 if (alive.expired())
 						 return;
 
 					 if (m_badFolders.size() > 5)
@@ -1198,7 +1198,7 @@ public:
 		auto parse = [this, archiveParser]() {
 			return UpdateDatabaseImpl(archiveParser);
 		};
-		(*m_executor)({ "Update collection", [&, parse](auto&) {
+		(*m_executor)({ "Update collection", [&, parse, alive = std::weak_ptr { m_aliveToken }](auto&) mutable {
 						   auto       foldersCount = TRY("update collection", parse);
 						   const auto genres       = static_cast<size_t>(std::ranges::count_if(
 														 m_data.genres,
@@ -1207,8 +1207,8 @@ public:
 														 }
 													 ))
 			                                       - 1;
-						   return [this, alive = std::weak_ptr(m_lifeToken), foldersCount, genres](size_t) {
-							   if (!alive.lock())
+						   return [this, alive = std::move(alive), foldersCount, genres](size_t) {
+							   if (alive.expired())
 								   return;
 
 							   m_callback(UpdateResult { foldersCount, m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, m_oldDataUpdateFound });
@@ -2368,7 +2368,6 @@ private:
 	std::shared_ptr<DB::IDatabaseWritable> m_db;
 	std::unique_ptr<IExecutor>             m_executor;
 	std::atomic_bool                       m_stopRequested { false };
-	std::shared_ptr<int>                   m_lifeToken { std::make_shared<int>() };
 
 	std::list<QString>                                                                                                       m_rawData;
 	Data                                                                                                                     m_data;
@@ -2392,6 +2391,12 @@ private:
 
 	std::vector<std::unique_ptr<Thread>> m_threads;
 	Util::GenreFixerInitializer          m_genreFixerInitializer;
+
+	struct AliveToken
+	{
+	};
+
+	std::shared_ptr<AliveToken> m_aliveToken { std::make_shared<AliveToken>() };
 };
 
 Parser::Parser()  = default;

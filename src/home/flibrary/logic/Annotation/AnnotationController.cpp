@@ -565,7 +565,7 @@ private:
 
 		m_databaseProvider->Execute(
 			{ "Get database book info",
-			  [this, alive = std::weak_ptr { m_aliveMark }, id = m_currentBookId.toLongLong()](DB::IDatabase& db) mutable {
+			  [this, alive = std::weak_ptr { m_aliveToken }, id = m_currentBookId.toLongLong()](DB::IDatabase& db) mutable {
 				  return [this, alive = std::move(alive), book = CreateBook(db, id)](size_t) mutable {
 					  if (!alive.expired() && book->GetId() == m_currentBookId)
 						  ExtractInfo(std::move(book));
@@ -589,7 +589,7 @@ private:
 		auto parser     = ILogicFactory::Lock(m_logicFactory)->CreateArchiveParser();
 		m_archiveParser = parser;
 
-		(*m_executor)({ "Get archive book info", [this, alive = std::weak_ptr { m_aliveMark }, book = std::move(book), parser = std::move(parser)](auto&) mutable {
+		(*m_executor)({ "Get archive book info", [this, alive = std::weak_ptr { m_aliveToken }, book = std::move(book), parser = std::move(parser)](auto&) mutable {
 						   const auto progressController = parser->GetProgressController();
 						   progressController->RegisterObserver(this);
 						   m_archiveParserProgressController = progressController;
@@ -627,7 +627,7 @@ private:
 		m_databaseProvider->Execute(
 			{ "Get database book additional info",
 			  [this,
-			   alive            = std::weak_ptr { m_aliveMark },
+			   alive            = std::weak_ptr { m_aliveToken },
 			   book             = std::move(book),
 			   databaseProvider = m_databaseProvider.get(),
 			   addToHistory     = std::move(addToHistory),
@@ -833,7 +833,11 @@ private:
 	const std::string m_historyTableName { DatabaseUtil::GetHistoryTableName(*m_settings) };
 	std::atomic_int   m_historyWriteCounter { 0 };
 
-	std::shared_ptr<int> m_aliveMark { std::make_shared<int>() };
+	struct AliveToken
+	{
+	};
+
+	std::shared_ptr<AliveToken> m_aliveToken { std::make_shared<AliveToken>() };
 };
 
 AnnotationController::AnnotationController(
