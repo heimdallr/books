@@ -109,7 +109,7 @@ struct DialogTest : testing::Test
 
 		auto dialog = di.Resolve<T>();
 		ASSERT_TRUE(dialog);
-		DialogInitializer initializer { .text = "test text", .checkboxText = "checkbox test" };
+		DialogInitializer initializer { .text = "test text", .buttons = { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }, .defaultButton = QMessageBox::No, .checkboxText = "checkbox test" };
 
 		EXPECT_CALL(*m_MessageBox, SetIcon).WillOnce([](const auto icon) {
 			const auto typedIcom = GetIcon<T>();
@@ -117,7 +117,7 @@ struct DialogTest : testing::Test
 		});
 		EXPECT_CALL(*m_MessageBox, SetTitle);
 		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
-		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Ok }, QMessageBox::NoButton));
+		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }, QMessageBox::No));
 		EXPECT_CALL(*m_MessageBox, AddCheckBox).WillOnce([&](const QString& checkBoxText) {
 			EXPECT_EQ(checkBoxText, "checkbox test");
 			return &checkBox;

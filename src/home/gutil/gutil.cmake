@@ -25,5 +25,6 @@ AddGTest(gutil
 		Qt${QT_MAJOR_VERSION}::Widgets
 	LINK_TARGETS
 		gutil
+		logic
 		unit-test-util
 )
