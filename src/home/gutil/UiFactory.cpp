@@ -1,11 +1,13 @@
 #include "UiFactory.h"
 
+#include <QApplication>
 #include <QFileInfo>
 #include <QPushButton>
 
 #include "fnd/FindPair.h"
 #include "fnd/ISettings.h"
 
+#include "interface/IDialog.h"
 #include "interface/IParentWidgetProvider.h"
 
 #include "Hypodermic/Hypodermic.h"
@@ -50,6 +52,14 @@ private:
 	const QString                                 m_key;
 };
 
+QString GetFileSystemObj(std::shared_ptr<ISettings> settings, const QString& key, const QString& dir, const std::function<QString(const QString&)>& f)
+{
+	RecentDir recentDir(std::move(settings), key);
+	auto      result = f(recentDir.GetDir(dir));
+	recentDir.SetDir(result);
+	return result;
+}
+
 } // namespace
 
 struct UiFactory::Impl
@@ -83,7 +93,9 @@ QWidget* UiFactory::GetParentWidget(QWidget* defaultWidget) const noexcept
 
 int UiFactory::GetParentWidgetFontSize() const noexcept
 {
-	return GetParentWidget(nullptr)->font().pointSize();
+	const auto* parent = GetParentWidget(nullptr);
+	const auto  font   = parent ? parent->font() : QApplication::font();
+	return font.pointSize();
 }
 
 QMessageBox::ButtonRole UiFactory::ShowCustomDialog(
@@ -95,36 +107,37 @@ QMessageBox::ButtonRole UiFactory::ShowCustomDialog(
 	const QString&                                                  detailedText
 ) const
 {
-	auto* parentWidget = m_impl->container.resolve<IParentWidgetProvider>()->GetWidget();
-	m_impl->container.resolve<ISettings>();
+	const auto msgBox = m_impl->container.resolve<IMessageBox>();
 
-	QMessageBox msgBox(parentWidget);
-	msgBox.setFont(parentWidget->font());
-	msgBox.setIcon(icon);
-	msgBox.setWindowTitle(title);
-	msgBox.setText(text);
-	msgBox.setTextFormat(Qt::RichText);
-	msgBox.setDetailedText(detailedText);
+	msgBox->SetIcon(icon);
+	msgBox->SetTitle(title);
+	msgBox->SetText(text);
+	msgBox->SetDetailedText(detailedText);
 
 	std::vector<std::pair<QAbstractButton*, QMessageBox::ButtonRole>> msgBoxButtons;
 	msgBoxButtons.reserve(buttons.size());
 	std::ranges::transform(buttons, std::back_inserter(msgBoxButtons), [&](const auto& item) {
-		auto* button = msgBox.addButton(item.second, item.first);
+		auto* button = msgBox->AddButton(item.second, item.first);
 		if (item.first == defaultButton)
-			msgBox.setDefaultButton(button);
+			msgBox->SetDefaultButton(button);
 		return std::make_pair(button, item.first);
 	});
 
-	auto font = parentWidget->font();
-	font.setPointSizeF(font.pointSizeF() * 4 / 5);
-	for (auto* widget : msgBox.findChildren<QWidget*>())
-		widget->setFont(font);
+	auto* widget = msgBox->GetWidget();
+	if (widget)
+	{
+		auto font = widget->font();
+		font.setPointSizeF(font.pointSizeF() * 4 / 5);
+		for (auto* w : widget->findChildren<QWidget*>())
+			w->setFont(font);
+	}
 
-	msgBox.show();
-	MoveToParentCenter(msgBox);
-	msgBox.exec();
+	msgBox->Show();
+	if (widget)
+		MoveToParentCenter(*widget);
+	msgBox->Exec();
 
-	return FindSecond(msgBoxButtons, msgBox.clickedButton(), QMessageBox::NoRole);
+	return FindSecond(msgBoxButtons, msgBox->GetClickedButton(), QMessageBox::NoRole);
 }
 
 QMessageBox::StandardButton UiFactory::ShowQuestion(DialogInitializer& initializer) const
@@ -161,29 +174,19 @@ QString UiFactory::GetText(const QString& title, const QString& label, const QSt
 
 std::shared_ptr<QFont> UiFactory::GetFont(const QString& title, const QFont& font, const QFontDialog::FontDialogOptions& options) const
 {
-	bool ok = false;
-	return std::make_shared<QFont>(QFontDialog::getFont(&ok, font, m_impl->container.resolve<IParentWidgetProvider>()->GetWidget(), title, options));
+	return m_impl->container.resolve<IFontDialog>()->GetFont(title, font, options);
 }
 
 std::optional<QColor> UiFactory::GetColor(const QString& title, const QColor& color, const QColorDialog::ColorDialogOptions& options) const
 {
-	auto result = QColorDialog::getColor(color, GetParentWidget(nullptr), title, options);
-	return result.isValid() ? std::optional { result } : std::nullopt;
-}
-
-QString GetFileSystemObj(std::shared_ptr<ISettings> settings, const QString& key, const QString& dir, const std::function<QString(const QString&)>& f)
-{
-	RecentDir recentDir(std::move(settings), key);
-	auto      result = f(recentDir.GetDir(dir));
-	recentDir.SetDir(result);
-	return result;
+	return m_impl->container.resolve<IColorDialog>()->GetColor(title, color, options);
 }
 
 QStringList UiFactory::GetOpenFileNames(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	auto      settings = m_impl->container.resolve<ISettings>();
 	RecentDir recentDir(std::move(settings), key);
-	auto      result = QFileDialog::getOpenFileNames(m_impl->container.resolve<IParentWidgetProvider>()->GetWidget(), title, recentDir.GetDir(dir), filter, nullptr, options);
+	auto      result = m_impl->container.resolve<IFileDialog>()->GetOpenFileNames(title, recentDir.GetDir(dir), filter, options);
 	if (!result.isEmpty())
 		recentDir.SetDir(result.front());
 	return result;
@@ -192,21 +195,21 @@ QStringList UiFactory::GetOpenFileNames(const QString& key, const QString& title
 QString UiFactory::GetOpenFileName(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	return GetFileSystemObj(m_impl->container.resolve<ISettings>(), key, dir, [&](const QString& recentDir) {
-		return QFileDialog::getOpenFileName(m_impl->container.resolve<IParentWidgetProvider>()->GetWidget(), title, recentDir, filter, nullptr, options);
+		return m_impl->container.resolve<IFileDialog>()->GetOpenFileName(title, recentDir, filter, options);
 	});
 }
 
 QString UiFactory::GetSaveFileName(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	return GetFileSystemObj(m_impl->container.resolve<ISettings>(), key, dir, [&](const QString& recentDir) {
-		return QFileDialog::getSaveFileName(m_impl->container.resolve<IParentWidgetProvider>()->GetWidget(), title, recentDir, filter, nullptr, options);
+		return m_impl->container.resolve<IFileDialog>()->GetSaveFileName(title, recentDir, filter, options);
 	});
 }
 
 QString UiFactory::GetExistingDirectory(const QString& key, const QString& title, const QString& dir, const QFileDialog::Options& options) const
 {
 	return GetFileSystemObj(m_impl->container.resolve<ISettings>(), key, dir, [&](const QString& recentDir) {
-		return QFileDialog::getExistingDirectory(m_impl->container.resolve<IParentWidgetProvider>()->GetWidget(), title, recentDir, options);
+		return m_impl->container.resolve<IFileDialog>()->GetExistingDirectory(title, recentDir, options);
 	});
 }
 

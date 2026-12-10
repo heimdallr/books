@@ -20,14 +20,19 @@ public:
 	~MessageBox() override;
 
 private: // IDialog::IMessageBox
-	void       SetIcon(const QMessageBox::Icon icon) override;
-	void       SetTitle(const QString& title) override;
-	void       SetText(const QString& text) override;
-	void       SetButtons(const QMessageBox::StandardButtons buttons, const QMessageBox::StandardButton defaultButton) override;
-	QCheckBox* AddCheckBox(const QString& text) override;
-	void       Show() override;
-	int        Exec() override;
-	QWidget*   GetWidget() override;
+	void             SetIcon(const QMessageBox::Icon icon) override;
+	void             SetTitle(const QString& title) override;
+	void             SetText(const QString& text) override;
+	void             SetDetailedText(const QString& text) override;
+	void             SetButtons(const QMessageBox::StandardButtons buttons) override;
+	void             SetDefaultButton(QMessageBox::StandardButton defaultButton) override;
+	void             SetDefaultButton(QPushButton* defaultButton) override;
+	QPushButton*     AddButton(const QString& text, QMessageBox::ButtonRole role) override;
+	QCheckBox*       AddCheckBox(const QString& text) override;
+	void             Show() override;
+	int              Exec() override;
+	QWidget*         GetWidget() override;
+	QAbstractButton* GetClickedButton() const override;
 
 private:
 	PropagateConstPtr<QMessageBox> m_impl;
@@ -53,6 +58,45 @@ private: // IInputDialog
 
 private:
 	PropagateConstPtr<QInputDialog> m_impl;
+};
+
+class FontDialog final : public IFontDialog
+{
+public:
+	explicit FontDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider);
+
+private: // IFontDialog
+	std::shared_ptr<QFont> GetFont(const QString& title, const QFont& font, const QFontDialog::FontDialogOptions& options) const override;
+
+private:
+	QWidget* m_parent;
+};
+
+class ColorDialog final : public IColorDialog
+{
+public:
+	explicit ColorDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider);
+
+private: // IColorDialog
+	std::optional<QColor> GetColor(const QString& title, const QColor& color, const QColorDialog::ColorDialogOptions& options) const override;
+
+private:
+	QWidget* m_parent;
+};
+
+class FileDialog final : public IFileDialog
+{
+public:
+	explicit FileDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider);
+
+private: // IFileDialog
+	QStringList GetOpenFileNames(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const override;
+	QString     GetOpenFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const override;
+	QString     GetSaveFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const override;
+	QString     GetExistingDirectory(const QString& title, const QString& dir, const QFileDialog::Options& options) const override;
+
+private:
+	QWidget* m_parent;
 };
 
 } // namespace HomeCompa::Util

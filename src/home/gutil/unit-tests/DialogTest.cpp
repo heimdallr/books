@@ -92,7 +92,8 @@ struct DialogTest : testing::Test
 		});
 		EXPECT_CALL(*m_MessageBox, SetTitle);
 		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
-		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Ok }, QMessageBox::NoButton));
+		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Ok }));
+		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::NoButton)));
 		EXPECT_CALL(*m_MessageBox, Show);
 		EXPECT_CALL(*m_MessageBox, GetWidget).WillOnce(testing::Return(nullptr));
 		EXPECT_CALL(*m_MessageBox, Exec).WillOnce(testing::Return(42));
@@ -117,7 +118,8 @@ struct DialogTest : testing::Test
 		});
 		EXPECT_CALL(*m_MessageBox, SetTitle);
 		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
-		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }, QMessageBox::No));
+		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }));
+		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::No)));
 		EXPECT_CALL(*m_MessageBox, AddCheckBox).WillOnce([&](const QString& checkBoxText) {
 			EXPECT_EQ(checkBoxText, "checkbox test");
 			return &checkBox;

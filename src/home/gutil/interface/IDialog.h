@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QtWidgets/QColorDialog>
+#include <QtWidgets/QFileDialog>
+#include <QtWidgets/QFontDialog>
 #include <QtWidgets/QLineEdit>
 #include <QtWidgets/QMessageBox>
 
@@ -19,14 +22,19 @@ class IMessageBox
 public:
 	virtual ~IMessageBox() = default;
 
-	virtual void       SetIcon(QMessageBox::Icon icon)                                                             = 0;
-	virtual void       SetTitle(const QString& title)                                                              = 0;
-	virtual void       SetText(const QString& text)                                                                = 0;
-	virtual void       SetButtons(QMessageBox::StandardButtons buttons, QMessageBox::StandardButton defaultButton) = 0;
-	virtual QCheckBox* AddCheckBox(const QString& text)                                                            = 0;
-	virtual void       Show()                                                                                      = 0;
-	virtual int        Exec()                                                                                      = 0;
-	virtual QWidget*   GetWidget()                                                                                 = 0;
+	virtual void             SetIcon(QMessageBox::Icon icon)                              = 0;
+	virtual void             SetTitle(const QString& title)                               = 0;
+	virtual void             SetText(const QString& text)                                 = 0;
+	virtual void             SetDetailedText(const QString& text)                         = 0;
+	virtual void             SetButtons(QMessageBox::StandardButtons buttons)             = 0;
+	virtual void             SetDefaultButton(QMessageBox::StandardButton defaultButton)  = 0;
+	virtual void             SetDefaultButton(QPushButton* defaultButton)                 = 0;
+	virtual QPushButton*     AddButton(const QString& text, QMessageBox::ButtonRole role) = 0;
+	virtual QCheckBox*       AddCheckBox(const QString& text)                             = 0;
+	virtual void             Show()                                                       = 0;
+	virtual int              Exec()                                                       = 0;
+	virtual QWidget*         GetWidget()                                                  = 0;
+	virtual QAbstractButton* GetClickedButton() const                                     = 0;
 };
 
 class IInputDialog
@@ -42,6 +50,33 @@ public:
 	virtual int      Exec()                                             = 0;
 	virtual QDialog* GetDialog()                                        = 0;
 	virtual QString  GetTextValue() const                               = 0;
+};
+
+class IFontDialog
+{
+public:
+	virtual ~IFontDialog() = default;
+
+	virtual std::shared_ptr<QFont> GetFont(const QString& title, const QFont& font, const QFontDialog::FontDialogOptions& options) const = 0;
+};
+
+class IColorDialog
+{
+public:
+	virtual ~IColorDialog() = default;
+
+	virtual std::optional<QColor> GetColor(const QString& title, const QColor& color = Qt::white, const QColorDialog::ColorDialogOptions& options = {}) const = 0;
+};
+
+class IFileDialog
+{
+public:
+	virtual ~IFileDialog() = default;
+
+	virtual QStringList GetOpenFileNames(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const = 0;
+	virtual QString     GetOpenFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const  = 0;
+	virtual QString     GetSaveFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const  = 0;
+	virtual QString     GetExistingDirectory(const QString& title, const QString& dir, const QFileDialog::Options& options) const                    = 0;
 };
 
 class IDialog // NOLINT(cppcoreguidelines-special-member-functions)

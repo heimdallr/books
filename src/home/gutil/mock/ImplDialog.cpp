@@ -31,10 +31,29 @@ void MessageBox::SetText(const QString& text)
 	m_impl->setText(text);
 }
 
-void MessageBox::SetButtons(const QMessageBox::StandardButtons buttons, const QMessageBox::StandardButton defaultButton)
+void MessageBox::SetDetailedText(const QString& text)
+{
+	m_impl->setDetailedText(text);
+}
+
+void MessageBox::SetButtons(const QMessageBox::StandardButtons buttons)
 {
 	m_impl->setStandardButtons(buttons);
+}
+
+void MessageBox::SetDefaultButton(const QMessageBox::StandardButton defaultButton)
+{
 	m_impl->setDefaultButton(defaultButton);
+}
+
+void MessageBox::SetDefaultButton(QPushButton* defaultButton)
+{
+	m_impl->setDefaultButton(defaultButton);
+}
+
+QPushButton* MessageBox::AddButton(const QString& text, const QMessageBox::ButtonRole role)
+{
+	return m_impl->addButton(text, role);
 }
 
 QCheckBox* MessageBox::AddCheckBox(const QString& text)
@@ -57,6 +76,11 @@ int MessageBox::Exec()
 QWidget* MessageBox::GetWidget()
 {
 	return m_impl.get();
+}
+
+QAbstractButton* MessageBox::GetClickedButton() const
+{
+	return m_impl->clickedButton();
 }
 
 InputDialog::InputDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider)
@@ -105,4 +129,51 @@ QDialog* InputDialog::GetDialog()
 QString InputDialog::GetTextValue() const
 {
 	return m_impl->textValue();
+}
+
+FontDialog::FontDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider)
+	: m_parent { parentProvider->GetWidget() }
+{
+}
+
+std::shared_ptr<QFont> FontDialog::GetFont(const QString& title, const QFont& font, const QFontDialog::FontDialogOptions& options) const
+{
+	bool ok = false;
+	return std::make_shared<QFont>(QFontDialog::getFont(&ok, font, m_parent, title, options));
+}
+
+ColorDialog::ColorDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider)
+	: m_parent { parentProvider->GetWidget() }
+{
+}
+
+std::optional<QColor> ColorDialog::GetColor(const QString& title, const QColor& color, const QColorDialog::ColorDialogOptions& options) const
+{
+	auto result = QColorDialog::getColor(color, m_parent, title, options);
+	return result.isValid() ? std::optional { result } : std::nullopt;
+}
+
+FileDialog::FileDialog(const std::shared_ptr<const IParentWidgetProvider>& parentProvider)
+	: m_parent { parentProvider->GetWidget() }
+{
+}
+
+QStringList FileDialog::GetOpenFileNames(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
+{
+	return QFileDialog::getOpenFileNames(m_parent, title, dir, filter, nullptr, options);
+}
+
+QString FileDialog::GetOpenFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
+{
+	return QFileDialog::getOpenFileName(m_parent, title, dir, filter, nullptr, options);
+}
+
+QString FileDialog::GetSaveFileName(const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
+{
+	return QFileDialog::getSaveFileName(m_parent, title, dir, filter, nullptr, options);
+}
+
+QString FileDialog::GetExistingDirectory(const QString& title, const QString& dir, const QFileDialog::Options& options) const
+{
+	return QFileDialog::getExistingDirectory(m_parent, title, dir, options);
 }

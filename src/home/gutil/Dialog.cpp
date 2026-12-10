@@ -41,7 +41,8 @@ QMessageBox::StandardButton Dialog::Show(const QMessageBox::Icon icon, const QSt
 	msgBox->SetIcon(icon);
 	msgBox->SetTitle(title);
 	msgBox->SetText(initializer.text);
-	msgBox->SetButtons(initializer.buttons, initializer.defaultButton);
+	msgBox->SetButtons(initializer.buttons);
+	msgBox->SetDefaultButton(initializer.defaultButton);
 
 	if (!initializer.checkboxText.isEmpty())
 	{

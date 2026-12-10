@@ -28,6 +28,9 @@ void DiGUtil(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<ParentWidgetProvider>().as<IParentWidgetProvider>().singleInstance();
 	builder.registerType<MessageBox>().as<IMessageBox>();
 	builder.registerType<InputDialog>().as<IInputDialog>();
+	builder.registerType<FontDialog>().as<IFontDialog>();
+	builder.registerType<ColorDialog>().as<IColorDialog>();
+	builder.registerType<FileDialog>().as<IFileDialog>();
 
 #define STANDARD_DIALOG_ITEM(NAME) RegisterDialogInstance<NAME##Dialog, I##NAME##Dialog>(builder, container);
 	STANDARD_DIALOG_ITEMS_X_MACRO
