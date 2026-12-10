@@ -13,7 +13,7 @@
 #include "database/mock/MockTransaction.h"
 #include "gutil/mock/MockParentWidgetProvider.h"
 #include "logic/di_logic.h"
-#include "mock/logic/MockAbstractItemModel.h"
+#include "mock/common/MockAbstractItemModel.h"
 #include "mock/logic/MockAnnotationController.h"
 #include "mock/logic/MockAuthorAnnotationController.h"
 #include "mock/logic/MockBookExtractor.h"
