@@ -21,9 +21,11 @@
 
 namespace HomeCompa::Test {
 
+namespace {
+
 QByteArray GetBookData()
 {
-	QStringList data {
+	const QStringList data {
 		"LastName,FirstName,MiddleName [NickName]:", "sf:", "BookTitle", "SeriesTitle", "42", "100500", "2001000", "100500", "0", "fb2", "1974-01-01", "0", "sq", "4", "story:", "2006", "flibusta"
 	};
 	return data.join(Util::Fb2InpxParser::FIELDS_SEPARATOR).append(Util::Fb2InpxParser::FIELDS_SEPARATOR).toUtf8();
@@ -35,6 +37,21 @@ void AddFile(IZipFileController& zipFiles, const QString& fileName)
 	if (!file.open(QIODevice::ReadOnly))
 		throw std::ios_base::failure(std::format("cannot read from {}", fileName));
 	zipFiles.AddFile(QFileInfo(fileName).fileName(), file.readAll());
+}
+
+}
+
+CollectionContent GetCollectionContent(DB::IDatabase& db)
+{
+	const auto query = db.CreateQuery(R"(
+select b.BookID, al.AuthorID, sl.SeriesID
+from Books b 
+join Author_List al on al.BookID = b.BookID
+join Series_List sl on sl.BookID = b.BookID
+)");
+	query->Execute();
+	assert(!query->Eof());
+	return std::make_from_tuple<CollectionContent>(query->Get<long long, long long, long long>());
 }
 
 template <Details::ExportedDatabaseType T>

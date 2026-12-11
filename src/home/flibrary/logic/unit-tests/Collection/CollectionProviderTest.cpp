@@ -47,7 +47,7 @@ struct CollectionProviderTest : testing::Test
 
 	std::vector<CollectionTest> collections { CollectionTest("file:my_shared_mem_db1?mode=memory&cache=shared"), CollectionTest("file:my_shared_mem_db2?mode=memory&cache=shared") };
 
-	void CreateCollections()
+	void CreateCollections() const
 	{
 		for (const auto& collection : collections)
 			CollectionImpl::Serialize(collection, *settings);
@@ -93,9 +93,9 @@ TEST_F(CollectionProviderTest, Active)
 	EXPECT_TRUE(collectionProvider->IsCollectionNameExists(collections.back().name));
 	EXPECT_EQ(collectionProvider->GetCollectionDatabaseName(collections.back().GetDatabase()), collections.back().name);
 
-	const auto activaCollectionId = collectionProvider->GetActiveCollectionId();
-	EXPECT_EQ(activaCollectionId, collections.front().id);
-	EXPECT_EQ(activaCollectionId, collectionProvider->GetActiveCollection().id);
+	const auto activeCollectionId = collectionProvider->GetActiveCollectionId();
+	EXPECT_EQ(activeCollectionId, collections.front().id);
+	EXPECT_EQ(activeCollectionId, collectionProvider->GetActiveCollection().id);
 }
 
 TEST_F(CollectionProviderTest, HasInpx)

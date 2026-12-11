@@ -24,6 +24,15 @@ concept ExportedDatabaseType = IsOneOf<T, DB::IDatabase, DB::IDatabaseWritable>;
 
 }
 
+struct CollectionContent
+{
+	long long bookId;
+	long long authorId;
+	long long seriesId;
+};
+
+UNIT_TEST_UTIL_EXPORT CollectionContent GetCollectionContent(DB::IDatabase& db);
+
 template <Details::ExportedDatabaseType T>
 UNIT_TEST_UTIL_EXPORT std::unique_ptr<T> CreateDatabase();
 

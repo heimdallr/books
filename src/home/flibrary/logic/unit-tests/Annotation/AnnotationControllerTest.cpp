@@ -9,7 +9,6 @@
 
 #include "database/interface/ICommand.h"
 #include "database/interface/IDatabase.h"
-#include "database/interface/IQuery.h"
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/Enums.h"
@@ -52,7 +51,7 @@ struct AnnotationControllerTest : testing::Test
 	std::vector<IDatabaseProvider::Task<DB::IDatabaseWritable>> writableTasks;
 
 	std::unique_ptr<DB::IDatabase> database { CreateDatabase<DB::IDatabase>() };
-	QString                        bookId;
+	QString                        bookId { QString::number(GetCollectionContent(*database).bookId) };
 
 	std::promise<void> parseStarted;
 	std::once_flag     parseStartedFlag;
@@ -84,11 +83,6 @@ struct AnnotationControllerTest : testing::Test
 			writableTasks.emplace_back(std::move(task));
 			return writableTasks.size();
 		});
-
-		const auto query = database->CreateQuery("select BookID from Books");
-		query->Execute();
-		ASSERT_FALSE(query->Eof());
-		bookId = QString::number(query->Get<long long>(0));
 
 		controller = di->Resolve<IAnnotationController>();
 	}
