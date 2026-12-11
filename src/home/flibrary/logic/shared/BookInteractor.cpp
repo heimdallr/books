@@ -206,12 +206,12 @@ private: // IBookInteractorImpl
 
 	void ExtractAsIs(const long long bookId, const QStringList&, const QString&) const override
 	{
-		ExtractImpl(&BooksExtractor::ExtractAsIs, bookId);
+		ExtractImpl(&IBooksExtractor::ExtractAsIs, bookId);
 	}
 
 	void ExtractAsZip(const long long bookId, const QStringList&, const QString&) const override
 	{
-		ExtractImpl(&BooksExtractor::ExtractAsArchives, bookId, { .ext = "zip" });
+		ExtractImpl(&IBooksExtractor::ExtractAsArchives, bookId, { .ext = "zip" });
 	}
 
 	void Script(const long long bookId, const QStringList& parameters, const QString&) const override
@@ -228,7 +228,7 @@ private: // IBookInteractorImpl
 			);
 		    it != scripts.end())
 			return ExtractImpl(
-				&BooksExtractor::ExtractAsScript,
+				&IBooksExtractor::ExtractAsScript,
 				bookId,
 				{
 					.parameter   = it->uid,

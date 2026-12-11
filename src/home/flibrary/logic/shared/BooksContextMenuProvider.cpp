@@ -21,12 +21,12 @@
 #include "interface/constants/ProductConstant.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
+#include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
 #include "interface/logic/IInpxGenerator.h"
 
 #include "ChangeNavigationController/GroupController.h"
 #include "database/DatabaseUtil.h"
-#include "extract/BooksExtractor.h"
 #include "util/language.h"
 
 #include "Constant.h"
@@ -476,17 +476,17 @@ private: // IContextMenuHandler
 
 	void SendAsArchive(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractAsArchives, { .dstPathSuffix = ".zip" });
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractAsArchives, { .dstPathSuffix = ".zip" });
 	}
 
 	void SendAsIs(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractAsIs);
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractAsIs);
 	}
 
 	void SendUnpack(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractUnpack);
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractUnpack);
 	}
 
 	void SendAsInpxCollection(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -511,7 +511,7 @@ private: // IContextMenuHandler
 			indexList,
 			std::move(item),
 			std::move(callback),
-			&BooksExtractor::ExtractAsScript,
+			&IBooksExtractor::ExtractAsScript,
 			QString("%1/%2").arg(IScriptController::GetMacro(IScriptController::Macro::UserDestinationFolder)).arg(IScriptController::GetMacro(IScriptController::Macro::FileName)),
 			hasUserDestinationFolder,
 			{ .tempFolder = true, .createFillTemplateConverterParameter = true }
@@ -722,7 +722,7 @@ private:
 		const QList<QModelIndex>&     indexList,
 		IDataItem::Ptr                item,
 		Callback                      callback,
-		const BooksExtractor::Extract f,
+		const IBooksExtractor::Extract f,
 		const SendSettings&           sendSettings = {}
 	) const
 	{
@@ -737,7 +737,7 @@ private:
 		const QList<QModelIndex>&     indexList,
 		IDataItem::Ptr                item,
 		Callback                      callback,
-		const BooksExtractor::Extract f,
+		const IBooksExtractor::Extract f,
 		const QString&                outputFileNameTemplate,
 		const bool                    dstFolderRequired,
 		const SendSettings&           sendSettings

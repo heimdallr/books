@@ -23,6 +23,7 @@
 #include "database/DatabaseProvider.h"
 #include "database/factory/Factory.h"
 #include "extract/BookExtractor.h"
+#include "extract/BooksExtractor.h"
 #include "joke/factory/JokeRequesterFactory.h"
 #include "log/LogController.h"
 #include "model/FilteredProxyModel.h"
@@ -60,6 +61,7 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 {
 	builder.registerType<DB::DatabaseFactory>().as<DB::IFactory>();
 
+	builder.registerType<BooksExtractor>().as<IBooksExtractor>();
 	builder.registerType<CollectionAutoUpdater>().as<ICollectionAutoUpdater>();
 	builder.registerType<CollectionCleanerLogic>().as<ICollectionCleaner>();
 	builder.registerType<CollectionUpdateChecker>().as<ICollectionUpdateChecker>();

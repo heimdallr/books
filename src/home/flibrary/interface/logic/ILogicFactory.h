@@ -68,7 +68,7 @@ public:
 	[[nodiscard]] virtual std::shared_ptr<class IBookSearchController>    CreateSearchController() const                                                                                             = 0;
 	[[nodiscard]] virtual std::shared_ptr<class BooksContextMenuProvider> CreateBooksContextMenuProvider() const                                                                                     = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IUserDataController>      CreateUserDataController() const                                                                                           = 0;
-	[[nodiscard]] virtual std::shared_ptr<class BooksExtractor>           CreateBooksExtractor() const                                                                                               = 0;
+	[[nodiscard]] virtual std::shared_ptr<class IBooksExtractor>          CreateBooksExtractor() const                                                                                               = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IInpxGenerator>           CreateInpxGenerator() const                                                                                                = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IUpdateChecker>           CreateUpdateChecker() const                                                                                                = 0;
 	[[nodiscard]] virtual std::shared_ptr<class ICollectionCleaner>       CreateCollectionCleaner() const                                                                                            = 0;

@@ -30,7 +30,7 @@ private: // ILogicFactory
 	[[nodiscard]] std::shared_ptr<IBookSearchController>    CreateSearchController() const override;
 	[[nodiscard]] std::shared_ptr<BooksContextMenuProvider> CreateBooksContextMenuProvider() const override;
 	[[nodiscard]] std::shared_ptr<IUserDataController>      CreateUserDataController() const override;
-	[[nodiscard]] std::shared_ptr<BooksExtractor>           CreateBooksExtractor() const override;
+	[[nodiscard]] std::shared_ptr<IBooksExtractor>          CreateBooksExtractor() const override;
 	[[nodiscard]] std::shared_ptr<IInpxGenerator>           CreateInpxGenerator() const override;
 	[[nodiscard]] std::shared_ptr<IUpdateChecker>           CreateUpdateChecker() const override;
 	[[nodiscard]] std::shared_ptr<ICollectionCleaner>       CreateCollectionCleaner() const override;

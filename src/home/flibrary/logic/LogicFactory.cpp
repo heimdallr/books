@@ -10,6 +10,7 @@
 #include "interface/constants/ModelRole.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/logic/IBookSearchController.h"
+#include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
 #include "interface/logic/IOpdsController.h"
 #include "interface/logic/IUpdateChecker.h"
@@ -20,7 +21,6 @@
 #include "Hypodermic/Hypodermic.h"
 #include "TreeViewController/TreeViewControllerBooks.h"
 #include "TreeViewController/TreeViewControllerNavigation.h"
-#include "extract/BooksExtractor.h"
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
 #include "shared/BooksContextMenuProvider.h"
@@ -323,9 +323,9 @@ std::shared_ptr<IUserDataController> LogicFactory::CreateUserDataController() co
 	return m_impl->container.resolve<IUserDataController>();
 }
 
-std::shared_ptr<BooksExtractor> LogicFactory::CreateBooksExtractor() const
+std::shared_ptr<IBooksExtractor> LogicFactory::CreateBooksExtractor() const
 {
-	return m_impl->container.resolve<BooksExtractor>();
+	return m_impl->container.resolve<IBooksExtractor>();
 }
 
 std::shared_ptr<IInpxGenerator> LogicFactory::CreateInpxGenerator() const

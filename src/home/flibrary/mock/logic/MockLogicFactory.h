@@ -20,7 +20,7 @@ public:
 	MOCK_METHOD(std::shared_ptr<class IBookSearchController>, CreateSearchController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class BooksContextMenuProvider>, CreateBooksContextMenuProvider, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IUserDataController>, CreateUserDataController, (), (const, override));
-	MOCK_METHOD(std::shared_ptr<class BooksExtractor>, CreateBooksExtractor, (), (const, override));
+	MOCK_METHOD(std::shared_ptr<class IBooksExtractor>, CreateBooksExtractor, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IInpxGenerator>, CreateInpxGenerator, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IUpdateChecker>, CreateUpdateChecker, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class ICollectionCleaner>, CreateCollectionCleaner, (), (const, override));
