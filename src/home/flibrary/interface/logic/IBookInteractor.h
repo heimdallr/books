@@ -4,6 +4,13 @@ class QString;
 
 namespace HomeCompa::Flibrary {
 
+#define INTERACT_ITEMS_X_MACRO     \
+	INTERACT_ITEM(Read)            \
+	INTERACT_ITEM(ExtractAsIs)     \
+	INTERACT_ITEM(ExtractAsZip)    \
+	INTERACT_ITEM(Script)          \
+	INTERACT_ITEM(NavigationLink)
+
 class IBookInteractor // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:

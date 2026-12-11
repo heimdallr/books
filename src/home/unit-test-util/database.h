@@ -3,6 +3,8 @@
 #include <concepts>
 #include <memory>
 
+#include <QString>
+
 #include "export/unit-test-util.h"
 
 namespace HomeCompa::DB {
@@ -29,6 +31,12 @@ struct CollectionContent
 	long long bookId;
 	long long authorId;
 	long long seriesId;
+	QString   genreCode;
+
+	QString bookTitle;
+	QString authorTitle;
+	QString seriesTitle;
+	QString genreTitle;
 };
 
 UNIT_TEST_UTIL_EXPORT CollectionContent GetCollectionContent(DB::IDatabase& db);
