@@ -17,11 +17,11 @@ using namespace HomeCompa::Test;
 using namespace HomeCompa::Util;
 using namespace HomeCompa;
 
-#define DILAOG_TEST_MOCK_ITEMS_X_MACRO      \
-DILAOG_TEST_MOCK_ITEM(Settings)             \
-DILAOG_TEST_MOCK_ITEM(InputDialog)          \
-DILAOG_TEST_MOCK_ITEM(MessageBox)           \
-DILAOG_TEST_MOCK_ITEM(ParentWidgetProvider)
+#define DIALOG_TEST_MOCK_ITEMS_X_MACRO      \
+DIALOG_TEST_MOCK_ITEM(Settings)             \
+DIALOG_TEST_MOCK_ITEM(InputDialog)          \
+DIALOG_TEST_MOCK_ITEM(MessageBox)           \
+DIALOG_TEST_MOCK_ITEM(ParentWidgetProvider)
 
 template <typename T>
 consteval QMessageBox::Icon GetIcon() noexcept = delete;
@@ -50,7 +50,7 @@ consteval QMessageBox::Icon GetIcon<IWarningDialog>() noexcept
 	return QMessageBox::Warning;
 }
 
-template <typename T>
+template <typename>
 QWidget* GetParentWidget(QWidget* widget)
 {
 	return widget;
@@ -62,133 +62,25 @@ QWidget* GetParentWidget<IInfoDialog>(QWidget*)
 	return nullptr;
 }
 
-struct DialogTest : testing::Test
+struct DialogTestBase : testing::Test
 {
-#define DILAOG_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	DILAOG_TEST_MOCK_ITEMS_X_MACRO
-#undef DILAOG_TEST_MOCK_ITEM
+#define DIALOG_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
+	DIALOG_TEST_MOCK_ITEMS_X_MACRO
+#undef DIALOG_TEST_MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
 		DiGUtil(builder, container);
-#define DILAOG_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		DILAOG_TEST_MOCK_ITEMS_X_MACRO
-#undef DILAOG_TEST_MOCK_ITEM
+#define DIALOG_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		DIALOG_TEST_MOCK_ITEMS_X_MACRO
+#undef DIALOG_TEST_MOCK_ITEM
 	} };
 
 	void TearDown() override
 	{
 	}
-
-	template <typename T>
-	void PerformShowTest()
-	{
-		const auto dialog = di.Resolve<T>();
-		ASSERT_TRUE(dialog);
-		DialogInitializer initializer { .text = "test text" };
-
-		EXPECT_CALL(*m_MessageBox, SetIcon).WillOnce([](const auto icon) {
-			const auto typedIcom = GetIcon<T>();
-			EXPECT_EQ(icon, typedIcom);
-		});
-		EXPECT_CALL(*m_MessageBox, SetTitle);
-		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
-		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Ok }));
-		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::NoButton)));
-		EXPECT_CALL(*m_MessageBox, Show);
-		EXPECT_CALL(*m_MessageBox, GetWidget).WillOnce(testing::Return(nullptr));
-		EXPECT_CALL(*m_MessageBox, Exec).WillOnce(testing::Return(42));
-		EXPECT_EQ(dialog->Show(initializer), 42);
-	}
-
-	template <typename T>
-	void PerformCheckBoxTest()
-	{
-		QCheckBox checkBox;
-		checkBox.setChecked(false);
-
-		auto* widget = new QWidget(GetParentWidget<T>(&checkBox));
-
-		auto dialog = di.Resolve<T>();
-		ASSERT_TRUE(dialog);
-		DialogInitializer initializer { .text = "test text", .buttons = { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }, .defaultButton = QMessageBox::No, .checkboxText = "checkbox test" };
-
-		EXPECT_CALL(*m_MessageBox, SetIcon).WillOnce([](const auto icon) {
-			const auto typedIcom = GetIcon<T>();
-			EXPECT_EQ(icon, typedIcom);
-		});
-		EXPECT_CALL(*m_MessageBox, SetTitle);
-		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
-		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }));
-		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::No)));
-		EXPECT_CALL(*m_MessageBox, AddCheckBox).WillOnce([&](const QString& checkBoxText) {
-			EXPECT_EQ(checkBoxText, "checkbox test");
-			return &checkBox;
-		});
-		EXPECT_CALL(*m_MessageBox, Show);
-		EXPECT_CALL(*m_MessageBox, GetWidget).WillOnce(testing::Return(widget));
-		EXPECT_CALL(*m_MessageBox, Exec).WillOnce(testing::Return(42));
-		EXPECT_EQ(dialog->Show(initializer), 42);
-
-		EXPECT_FALSE(!!initializer.checked);
-		checkBox.setChecked(true);
-		ASSERT_TRUE(!!initializer.checked);
-		EXPECT_TRUE(*initializer.checked);
-		checkBox.setChecked(false);
-		EXPECT_FALSE(*initializer.checked);
-	}
-
-	template <typename T>
-	void PerformGetTextTest()
-	{
-		const auto dialog = di.Resolve<T>();
-		ASSERT_TRUE(dialog);
-		EXPECT_THROW(std::ignore = dialog->GetText("test title", "test label"), std::runtime_error);
-	}
 };
 
-template <>
-void DialogTest::PerformShowTest<IInputTextDialog>()
-{
-	const auto dialog = di.Resolve<IInputTextDialog>();
-	ASSERT_TRUE(dialog);
-	DialogInitializer initializer { .text = "test text" };
-	EXPECT_THROW(std::ignore = dialog->Show(initializer), std::runtime_error);
-}
-
-template <>
-void DialogTest::PerformCheckBoxTest<IInputTextDialog>()
-{
-	SUCCEED();
-}
-
-template <>
-void DialogTest::PerformGetTextTest<IInputTextDialog>()
-{
-	const auto dialog = di.Resolve<IInputTextDialog>();
-	ASSERT_TRUE(dialog);
-
-	EXPECT_CALL(*m_InputDialog, SetWindowTitle);
-	EXPECT_CALL(*m_InputDialog, SetLabelText);
-	EXPECT_CALL(*m_InputDialog, SetTextEchoMode);
-	EXPECT_CALL(*m_InputDialog, SetTextValue);
-	EXPECT_CALL(*m_InputDialog, GetDialog).WillOnce(testing::Return(nullptr));
-	EXPECT_CALL(*m_InputDialog, Exec).WillOnce(testing::Return(QDialog::Rejected));
-	EXPECT_TRUE(dialog->GetText("test title", "test label", "test text").isEmpty());
-}
-
-#define STANDARD_DIALOG_ITEM(NAME) TEST_F(DialogTest, NAME##DialogShow) { PerformShowTest<I##NAME##Dialog>(); }
-STANDARD_DIALOG_ITEMS_X_MACRO
-#undef STANDARD_DIALOG_ITEM
-
-#define STANDARD_DIALOG_ITEM(NAME) TEST_F(DialogTest, NAME##DialogCheckBox) { PerformCheckBoxTest<I##NAME##Dialog>(); }
-STANDARD_DIALOG_ITEMS_X_MACRO
-#undef STANDARD_DIALOG_ITEM
-
-#define STANDARD_DIALOG_ITEM(NAME) TEST_F(DialogTest, NAME##DialogGetText) { PerformGetTextTest<I##NAME##Dialog>(); }
-STANDARD_DIALOG_ITEMS_X_MACRO
-#undef STANDARD_DIALOG_ITEM
-
-TEST_F(DialogTest, InputTextDialogGetText2)
+TEST_F(DialogTestBase, InputTextDialogGetText)
 {
 	QDialog impl;
 	impl.setGeometry(0, 0, 100, 100);
@@ -219,6 +111,151 @@ TEST_F(DialogTest, InputTextDialogGetText2)
 		return &impl;
 	});
 	eventLoop.exec();
+}
+
+template <typename T>
+struct DialogTest : DialogTestBase
+{
+	void PerformShowTest() const
+	{
+		const auto dialog = di.Resolve<T>();
+		ASSERT_TRUE(dialog);
+		DialogInitializer initializer { .text = "test text" };
+
+		EXPECT_CALL(*m_MessageBox, SetIcon).WillOnce([](const auto icon) {
+			const auto typedIcon = GetIcon<T>();
+			EXPECT_EQ(icon, typedIcon);
+		});
+		EXPECT_CALL(*m_MessageBox, SetTitle);
+		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
+		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Ok }));
+		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::NoButton)));
+		EXPECT_CALL(*m_MessageBox, Show);
+		EXPECT_CALL(*m_MessageBox, GetWidget).WillOnce(testing::Return(nullptr));
+		EXPECT_CALL(*m_MessageBox, Exec).WillOnce(testing::Return(42));
+		EXPECT_EQ(dialog->Show(initializer), 42);
+	}
+
+	void PerformCheckBoxTest() const
+	{
+		QCheckBox checkBox;
+		checkBox.setChecked(false);
+
+		auto* widget = new QWidget(GetParentWidget<T>(&checkBox));
+
+		auto dialog = di.Resolve<T>();
+		ASSERT_TRUE(dialog);
+		DialogInitializer initializer { .text = "test text", .buttons = { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }, .defaultButton = QMessageBox::No, .checkboxText = "checkbox test" };
+
+		EXPECT_CALL(*m_MessageBox, SetIcon).WillOnce([](const auto icon) {
+			const auto typedIcon = GetIcon<T>();
+			EXPECT_EQ(icon, typedIcon);
+		});
+		EXPECT_CALL(*m_MessageBox, SetTitle);
+		EXPECT_CALL(*m_MessageBox, SetText(QString { "test text" }));
+		EXPECT_CALL(*m_MessageBox, SetButtons(QMessageBox::StandardButtons { QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No }));
+		EXPECT_CALL(*m_MessageBox, SetDefaultButton(testing::Matcher<QMessageBox::StandardButton>(QMessageBox::No)));
+		EXPECT_CALL(*m_MessageBox, AddCheckBox).WillOnce([&](const QString& checkBoxText) {
+			EXPECT_EQ(checkBoxText, "checkbox test");
+			return &checkBox;
+		});
+		EXPECT_CALL(*m_MessageBox, Show);
+		EXPECT_CALL(*m_MessageBox, GetWidget).WillOnce(testing::Return(widget));
+		EXPECT_CALL(*m_MessageBox, Exec).WillOnce(testing::Return(42));
+		EXPECT_EQ(dialog->Show(initializer), 42);
+
+		EXPECT_FALSE(!!initializer.checked);
+		checkBox.setChecked(true);
+		ASSERT_TRUE(!!initializer.checked);
+		EXPECT_TRUE(*initializer.checked);
+		checkBox.setChecked(false);
+		EXPECT_FALSE(*initializer.checked);
+	}
+
+	void PerformGetTextTest() const
+	{
+		const auto dialog = di.Resolve<T>();
+		ASSERT_TRUE(dialog);
+		EXPECT_THROW(std::ignore = dialog->GetText("test title", "test label"), std::runtime_error);
+	}
+};
+
+template <>
+struct DialogTest<IInputTextDialog> : DialogTestBase
+{
+	void PerformShowTest() const
+	{
+		const auto dialog = di.Resolve<IInputTextDialog>();
+		ASSERT_TRUE(dialog);
+		DialogInitializer initializer { .text = "test text" };
+		EXPECT_THROW(std::ignore = dialog->Show(initializer), std::runtime_error);
+	}
+
+	static void PerformCheckBoxTest()
+	{
+		SUCCEED();
+	}
+
+	void PerformGetTextTest() const
+	{
+		const auto dialog = di.Resolve<IInputTextDialog>();
+		ASSERT_TRUE(dialog);
+
+		EXPECT_CALL(*m_InputDialog, SetWindowTitle);
+		EXPECT_CALL(*m_InputDialog, SetLabelText);
+		EXPECT_CALL(*m_InputDialog, SetTextEchoMode);
+		EXPECT_CALL(*m_InputDialog, SetTextValue);
+		EXPECT_CALL(*m_InputDialog, GetDialog).WillOnce(testing::Return(nullptr));
+		EXPECT_CALL(*m_InputDialog, Exec).WillOnce(testing::Return(QDialog::Rejected));
+		EXPECT_TRUE(dialog->GetText("test title", "test label", "test text").isEmpty());
+	}
+};
+
+template <typename... Ts>
+struct TypeList
+{
+	using GTestTypes = testing::Types<Ts...>;
+};
+
+template <typename... Ts1, typename... Ts2>
+constexpr auto operator+(TypeList<Ts1...>, TypeList<Ts2...>)
+{
+	return TypeList<Ts1..., Ts2...> {};
+}
+
+using DialogTypes = typename decltype(
+    TypeList<>{}
+#define STANDARD_DIALOG_ITEM(NAME) + TypeList<I##NAME##Dialog>{}
+    STANDARD_DIALOG_ITEMS_X_MACRO
+#undef STANDARD_DIALOG_ITEM
+)::GTestTypes;
+
+struct TestNameGenerator
+{
+	template <typename T>
+	static constexpr std::string GetName(int)
+	{
+#define STANDARD_DIALOG_ITEM(NAME) if constexpr (std::is_same_v<T, I##NAME##Dialog>) return #NAME;
+		STANDARD_DIALOG_ITEMS_X_MACRO
+#undef STANDARD_DIALOG_ITEM
+	}
+};
+
+TYPED_TEST_SUITE(DialogTest, DialogTypes, TestNameGenerator);
+
+TYPED_TEST(DialogTest, DialogShow)
+{
+	DialogTest<TypeParam>::PerformShowTest();
+}
+
+TYPED_TEST(DialogTest, DialogCheckBox)
+{
+	DialogTest<TypeParam>::PerformCheckBoxTest();
+}
+
+TYPED_TEST(DialogTest, DialogGetText)
+{
+	DialogTest<TypeParam>::PerformGetTextTest();
 }
 
 } // namespace

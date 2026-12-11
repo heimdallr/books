@@ -39,26 +39,6 @@ enum class InteractMode : uint8_t
 #define NAVIGATION_MODE_ITEM(NAME) FindWith##NAME,
 		NAVIGATION_MODE_ITEMS_X_MACRO
 #undef NAVIGATION_MODE_ITEM
-		Last
-};
-
-template <InteractMode M>
-using ModeTag = std::integral_constant<InteractMode, M>;
-
-struct ModeNameGenerator
-{
-	template <typename T>
-	static std::string GetName(int /*index*/)
-	{
-#define INTERACT_ITEM(NAME) if constexpr (T::value == InteractMode::NAME) return #NAME;
-		INTERACT_ITEMS_X_MACRO
-#undef INTERACT_ITEM
-#define NAVIGATION_MODE_ITEM(NAME) if constexpr (T::value == InteractMode::FindWith##NAME) return "FindWith"#NAME;
-		NAVIGATION_MODE_ITEMS_X_MACRO
-#undef NAVIGATION_MODE_ITEM
-		if constexpr (T::value == InteractMode::Last)
-			return "Stub";
-	}
 };
 
 #define BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO              \
@@ -117,11 +97,6 @@ struct BookInteractorTestBase : testing::Test
 	}
 };
 
-TEST_F(BookInteractorTestBase, Create)
-{
-	SUCCEED();
-}
-
 template <typename T>
 struct BookInteractorTest : BookInteractorTestBase
 {
@@ -152,15 +127,8 @@ struct BookInteractorTest : BookInteractorTestBase
 	}
 };
 
-template <>
-struct BookInteractorTest<ModeTag<InteractMode::Last>> : BookInteractorTestBase
-{
-	static constexpr auto kMode = InteractMode::Last;
-
-	void TestImpl(InteractorInvoker)
-	{
-	}
-};
+template <InteractMode M>
+using ModeTag = std::integral_constant<InteractMode, M>;
 
 template <>
 struct BookInteractorTest<ModeTag<InteractMode::Read>> : BookInteractorTestBase
@@ -182,7 +150,7 @@ struct BookInteractorTest<ModeTag<InteractMode::ExtractAsIs>> : BookInteractorTe
 	void TestImpl(const InteractorInvoker invoker)
 	{
 		PrepareExtractTest();
-		EXPECT_CALL(*m_BooksExtractor, ExtractAsIs).WillOnce([](QString, const QString&, Util::ExtractedBooks&&, auto callback) {
+		EXPECT_CALL(*m_BooksExtractor, ExtractAsIs).WillOnce([](QString, const QString&, const Util::ExtractedBooks&, auto callback) {
 			callback(true);
 		});
 		EXPECT_NO_THROW(std::invoke(invoker, *bookInteractor, collectionContent.bookId, QString {}));
@@ -197,7 +165,7 @@ struct BookInteractorTest<ModeTag<InteractMode::ExtractAsZip>> : BookInteractorT
 	void TestImpl(const InteractorInvoker invoker)
 	{
 		PrepareExtractTest();
-		EXPECT_CALL(*m_BooksExtractor, ExtractAsArchives).WillOnce([](QString, const QString&, Util::ExtractedBooks&&, auto callback) {
+		EXPECT_CALL(*m_BooksExtractor, ExtractAsArchives).WillOnce([](QString, const QString&, const Util::ExtractedBooks&, auto callback) {
 			callback(true);
 		});
 		EXPECT_NO_THROW(std::invoke(invoker, *bookInteractor, collectionContent.bookId, QString {}));
@@ -219,7 +187,7 @@ struct BookInteractorTest<ModeTag<InteractMode::Script>> : BookInteractorTestBas
 		scripts.emplace_back(IScriptController::Script { .name = QString { "TestScriptName" } });
 
 		PrepareExtractTest(true);
-		EXPECT_CALL(*m_BooksExtractor, ExtractAsScript).WillOnce([](QString, const QString&, Util::ExtractedBooks&&, auto callback) {
+		EXPECT_CALL(*m_BooksExtractor, ExtractAsScript).WillOnce([](QString, const QString&, const Util::ExtractedBooks&, auto callback) {
 			callback(true);
 		});
 		EXPECT_NO_THROW(std::invoke(invoker, *bookInteractor, collectionContent.bookId, QString {}));
@@ -269,10 +237,10 @@ struct BookInteractorTest<ModeTag<InteractMode::NavigationLink>> : BookInteracto
 		const auto tr = databaseWritable->CreateTransaction();
 
 		const std::tuple<long long, QString, QString, QString, int> toInsert[] {
-			{ 100500, "Pupkin",  "Tolyan",           "", 100 },
-			{ 100501,       "", "Pushkin",  "Alexander", 101 },
-			{ 100502,       "",        "", "Sergiusson", 102 },
-			{ 100503,       "",        "",           "", 103 },
+			{ 100500, "Shakespeare", "William",          "", 100 },
+			{ 100501,            "", "Pushkin", "Alexander", 101 },
+			{ 100502,            "",        "", "Petrovich", 102 },
+			{ 100503,            "",        "",          "", 103 },
 		};
 
 		const auto authorCommand = tr->CreateCommand("insert into Authors(AuthorID, LastName, FirstName, MiddleName) values (?, ?, ?, ?)");
@@ -300,14 +268,36 @@ struct BookInteractorTest<ModeTag<InteractMode::NavigationLink>> : BookInteracto
 
 #undef BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
 
-using MyModes = testing::Types<
-#define INTERACT_ITEM(NAME) ModeTag<InteractMode::NAME>,
+constexpr std::array ALL_MODES = {
+#define INTERACT_ITEM(NAME) InteractMode::NAME,
 	INTERACT_ITEMS_X_MACRO
 #undef INTERACT_ITEM
-#define NAVIGATION_MODE_ITEM(NAME) ModeTag<InteractMode::FindWith##NAME>,
+#define NAVIGATION_MODE_ITEM(NAME) InteractMode::FindWith##NAME,
 		NAVIGATION_MODE_ITEMS_X_MACRO
 #undef NAVIGATION_MODE_ITEM
-			ModeTag<InteractMode::Last>>;
+};
+
+template <std::size_t... Is>
+auto MakeModeTypes(std::index_sequence<Is...>)
+{
+	return ::testing::Types<ModeTag<ALL_MODES[Is]>...> {};
+}
+
+using MyModes = decltype(MakeModeTypes(std::make_index_sequence<ALL_MODES.size()> {}));
+
+struct ModeNameGenerator
+{
+	template <typename T>
+	static constexpr std::string GetName(int)
+	{
+#define INTERACT_ITEM(NAME) if constexpr (T::value == InteractMode::NAME) return #NAME;
+		INTERACT_ITEMS_X_MACRO
+#undef INTERACT_ITEM
+#define NAVIGATION_MODE_ITEM(NAME) if constexpr (T::value == InteractMode::FindWith##NAME) return "FindWith"#NAME;
+		NAVIGATION_MODE_ITEMS_X_MACRO
+#undef NAVIGATION_MODE_ITEM
+	}
+};
 
 TYPED_TEST_SUITE(BookInteractorTest, MyModes, ModeNameGenerator);
 
