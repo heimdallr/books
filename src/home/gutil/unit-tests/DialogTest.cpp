@@ -78,39 +78,45 @@ struct DialogTestBase : testing::Test
 	void TearDown() override
 	{
 	}
+
+	void InputTextDialogGetTextTest(QVariant geometry) const
+	{
+		QDialog impl;
+		impl.setGeometry(0, 0, 100, 100);
+
+		QEventLoop eventLoop;
+
+		const auto dialog = di.Resolve<IInputTextDialog>();
+		ASSERT_TRUE(dialog);
+
+		EXPECT_CALL(*m_InputDialog, SetWindowTitle);
+		EXPECT_CALL(*m_InputDialog, SetLabelText);
+		EXPECT_CALL(*m_InputDialog, SetTextEchoMode);
+		EXPECT_CALL(*m_InputDialog, SetTextValue);
+		EXPECT_CALL(*m_InputDialog, SetComboBoxItems).WillOnce([](const QStringList& items) {
+			EXPECT_EQ(items.front(), "item1");
+			EXPECT_EQ(items.back(), "item2");
+		});
+		EXPECT_CALL(*m_InputDialog, GetTextValue).WillOnce(testing::Return("hi!"));
+		EXPECT_CALL(*m_InputDialog, GetDialog).WillOnce(testing::Return(&impl));
+		EXPECT_CALL(*m_InputDialog, Exec).WillOnce(testing::Return(QDialog::Accepted));
+		EXPECT_EQ(dialog->GetText("test title", "test label", "test text", { "item1", "item2" }), "hi!");
+
+		EXPECT_CALL(*m_Settings, Set);
+		EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce([&, geometry = std::move(geometry)](const auto&, const auto&) {
+			eventLoop.exit();
+			return geometry;
+		});
+		impl.accept();
+
+		eventLoop.exec();
+	}
 };
 
 TEST_F(DialogTestBase, InputTextDialogGetText)
 {
-	QDialog impl;
-	impl.setGeometry(0, 0, 100, 100);
-
-	QEventLoop eventLoop;
-
-	const auto dialog = di.Resolve<IInputTextDialog>();
-	ASSERT_TRUE(dialog);
-
-	EXPECT_CALL(*m_InputDialog, SetWindowTitle);
-	EXPECT_CALL(*m_InputDialog, SetLabelText);
-	EXPECT_CALL(*m_InputDialog, SetTextEchoMode);
-	EXPECT_CALL(*m_InputDialog, SetTextValue);
-	EXPECT_CALL(*m_InputDialog, SetComboBoxItems).WillOnce([](const QStringList& items) {
-		EXPECT_EQ(items.front(), "item1");
-		EXPECT_EQ(items.back(), "item2");
-	});
-	EXPECT_CALL(*m_InputDialog, GetTextValue).WillOnce(testing::Return("hi!"));
-	EXPECT_CALL(*m_InputDialog, GetDialog).WillOnce(testing::Return(&impl));
-	EXPECT_CALL(*m_InputDialog, Exec).WillOnce(testing::Return(QDialog::Accepted));
-	EXPECT_EQ(dialog->GetText("test title", "test label", "test text", { "item1", "item2" }), "hi!");
-
-	EXPECT_CALL(*m_Settings, Set);
-	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QRect(10, 20, 30, 40)));
-	impl.accept();
-	EXPECT_CALL(*m_InputDialog, GetDialog).WillOnce([&] {
-		eventLoop.exit();
-		return &impl;
-	});
-	eventLoop.exec();
+	InputTextDialogGetTextTest(QRect(10, 20, 30, 40));
+	InputTextDialogGetTextTest({});
 }
 
 template <typename T>

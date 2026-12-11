@@ -116,10 +116,9 @@ QString InputTextDialog::GetText(const QString& title, const QString& label, con
 			m_settings->Set(INPUT_DIALOG_GEOMETRY_KEY, dialog->geometry());
 		});
 
-		QTimer::singleShot(0, dialog, [this, inputDialog] {
-			if (auto geometry = m_settings->Get(INPUT_DIALOG_GEOMETRY_KEY); geometry.isValid())
-				if (auto* dialog = inputDialog->GetDialog())
-					Platform::SetGeometry(*dialog, geometry.toRect());
+		QTimer::singleShot(0, dialog, [this, dialog] {
+			if (const auto geometry = m_settings->Get(INPUT_DIALOG_GEOMETRY_KEY); geometry.isValid())
+				Platform::SetGeometry(*dialog, geometry.toRect());
 		});
 	}
 
