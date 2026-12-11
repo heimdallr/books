@@ -1,5 +1,7 @@
 #pragma once
 
+#include "fnd/NonCopyMovable.h"
+
 #include "Hypodermic/Hypodermic.h"
 
 #include "export/unit-test-util.h"
@@ -8,8 +10,10 @@ namespace HomeCompa::Test {
 
 class UNIT_TEST_UTIL_EXPORT DI
 {
+	NON_COPY_MOVABLE(DI)
+
 public:
-	DI(const std::function<void(Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container)>& init);
+	explicit DI(const std::function<void(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container)>& init);
 	~DI();
 
 public:

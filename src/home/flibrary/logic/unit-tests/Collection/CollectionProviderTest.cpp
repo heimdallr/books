@@ -37,7 +37,7 @@ struct CollectionProviderTest : testing::Test
 	COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 #undef COLLECTION_PROVIDER_TEST_MOCK_ITEM
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define COLLECTION_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO

@@ -2,7 +2,7 @@
 
 namespace HomeCompa::Test {
 
-DI::DI(const std::function<void(Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container)>& init)
+DI::DI(const std::function<void(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container)>& init)
 {
 	Hypodermic::ContainerBuilder builder;
 	init(builder, m_container);

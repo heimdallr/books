@@ -1,5 +1,7 @@
 #pragma once
 
+class QString;
+
 namespace HomeCompa::Flibrary {
 
 class IBookInteractor // NOLINT(cppcoreguidelines-special-member-functions)

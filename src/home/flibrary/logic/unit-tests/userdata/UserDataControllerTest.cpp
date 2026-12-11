@@ -182,7 +182,7 @@ struct UserDataControllerTest : testing::Test
 	std::shared_ptr<MockDatabaseProvider> databaseProvider { std::make_shared<testing::StrictMock<MockDatabaseProvider>>() };
 	std::shared_ptr<MockUiFactory>        uiFactory { std::make_shared<testing::StrictMock<MockUiFactory>>() };
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 		builder.registerInstance(databaseProvider).as<IDatabaseProvider>();
 		builder.registerInstance(uiFactory).as<IUiFactory>();

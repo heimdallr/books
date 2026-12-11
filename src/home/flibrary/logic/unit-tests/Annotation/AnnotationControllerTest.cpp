@@ -57,7 +57,7 @@ struct AnnotationControllerTest : testing::Test
 	std::promise<void> parseStarted;
 	std::once_flag     parseStartedFlag;
 
-	std::unique_ptr<DI> di { std::make_unique<DI>([this](Hypodermic::ContainerBuilder& builder, std::shared_ptr<Hypodermic::Container>& container) {
+	std::unique_ptr<DI> di { std::make_unique<DI>([this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		ANNOTATION_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO

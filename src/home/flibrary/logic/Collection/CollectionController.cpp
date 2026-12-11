@@ -2,7 +2,7 @@
 
 #include <thread>
 
-#include <QEventLoop>
+#include <QEventLoop> // Qt5
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -34,7 +34,7 @@ constexpr auto SAVE_USER_DATA_KEY = "ui/removeCollectionSaveUserData";
 
 struct NeedSaveUserData
 {
-	enum
+	enum : uint8_t
 	{
 		Ask,
 		Yes,
@@ -308,7 +308,7 @@ private:
 
 		if (needSaveUserData == NeedSaveUserData::Ask)
 		{
-			Util::DialogInitializer dialogInitializer { Tr(SAVE_USER_DATA), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes, Tr(DO_NOT_ASK_ANYMORE) };
+			Util::DialogInitializer dialogInitializer { .text = Tr(SAVE_USER_DATA), .buttons = QMessageBox::Yes | QMessageBox::No, .defaultButton = QMessageBox::Yes, .checkboxText = Tr(DO_NOT_ASK_ANYMORE) };
 			const auto              answer = m_uiFactory->ShowQuestion(dialogInitializer);
 			if (dialogInitializer.checked && *dialogInitializer.checked == Qt::Checked)
 				m_settings->Set(SAVE_USER_DATA_KEY, answer == QMessageBox::Yes ? NeedSaveUserData::Yes : NeedSaveUserData::No);
@@ -370,7 +370,7 @@ private:
 		                 additionalFolderOrigin = std::move(additionalFolderOrigin),
 		                 inpxOrigin             = std::move(inpxOrigin),
 		                 mode,
-		                 tmpDirUnused = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) {
+		                 tmpDirUnused = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
 			const ScopedCall parserResetGuard([this] {
 				m_parser.reset();
 			});
