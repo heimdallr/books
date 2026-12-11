@@ -54,11 +54,11 @@ public:
 	explicit ScriptControllerProvider(Hypodermic::Container& container);
 
 private: // IScriptControllerProvider
-	std::shared_ptr<IScriptController> GetScriptController() override;
+	std::shared_ptr<IScriptController> GetScriptController() const override;
 
 private:
-	Hypodermic::Container&           m_container;
-	std::weak_ptr<IScriptController> m_controller;
+	Hypodermic::Container&                   m_container;
+	mutable std::weak_ptr<IScriptController> m_controller;
 };
 
 } // namespace HomeCompa::Flibrary

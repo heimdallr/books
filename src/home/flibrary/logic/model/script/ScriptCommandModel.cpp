@@ -5,7 +5,6 @@
 #include "fnd/algorithm.h"
 
 #include "interface/localization.h"
-#include "interface/logic/IScriptController.h"
 
 #include "QtTypes.h"
 #include "ScriptSortFilterModel.h"
@@ -21,7 +20,7 @@ using Role = IScriptController::RoleCommand;
 class Model final : public QAbstractTableModel
 {
 public:
-	static std::unique_ptr<QAbstractItemModel> Create(IScriptControllerProvider& scriptControllerProvider)
+	static std::unique_ptr<QAbstractItemModel> Create(const IScriptControllerProvider& scriptControllerProvider)
 	{
 		return std::make_unique<Model>(scriptControllerProvider.GetScriptController());
 	}
@@ -165,7 +164,7 @@ private:
 
 } // namespace
 
-ScriptCommandModel::ScriptCommandModel(const std::shared_ptr<IScriptControllerProvider>& scriptControllerProvider, QObject* parent)
+ScriptCommandModel::ScriptCommandModel(const std::shared_ptr<const IScriptControllerProvider>& scriptControllerProvider, QObject* parent)
 	: QSortFilterProxyModel(parent)
 	, m_source(Model::Create(*scriptControllerProvider))
 {

@@ -310,7 +310,7 @@ ScriptControllerProvider::ScriptControllerProvider(Hypodermic::Container& contai
 {
 }
 
-std::shared_ptr<IScriptController> ScriptControllerProvider::GetScriptController()
+std::shared_ptr<IScriptController> ScriptControllerProvider::GetScriptController() const
 {
 	if (auto controller = m_controller.lock())
 		return controller;

@@ -19,7 +19,7 @@ using Role = IScriptController::RoleScript;
 
 }
 
-ScriptModel::ScriptModel(const std::shared_ptr<IScriptControllerProvider>& scriptControllerProvider, QObject* parent)
+ScriptModel::ScriptModel(const std::shared_ptr<const IScriptControllerProvider>& scriptControllerProvider, QObject* parent)
 	: QAbstractTableModel(parent)
 	, m_scriptController(scriptControllerProvider->GetScriptController())
 {

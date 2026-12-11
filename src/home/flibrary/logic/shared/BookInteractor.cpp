@@ -159,24 +159,24 @@ std::pair<QString, QString> MatchGenre(const QStringView title, const DB::IQuery
 
 struct BookInteractor::Impl final : IBookInteractorImpl
 {
-	std::weak_ptr<const ILogicFactory>         logicFactory;
-	std::shared_ptr<const IUiFactory>          uiFactory;
-	std::shared_ptr<const ISettings>           settings;
-	std::shared_ptr<const IBookExtractor>      bookExtractor;
-	std::shared_ptr<const IReaderController>   readerController;
-	std::shared_ptr<const IDatabaseProvider>   databaseProvider;
-	std::shared_ptr<const ICollectionProvider> collectionProvider;
-	std::shared_ptr<IScriptControllerProvider> scriptControllerProvider;
+	std::weak_ptr<const ILogicFactory>               logicFactory;
+	std::shared_ptr<const IUiFactory>                uiFactory;
+	std::shared_ptr<const ISettings>                 settings;
+	std::shared_ptr<const IBookExtractor>            bookExtractor;
+	std::shared_ptr<const IReaderController>         readerController;
+	std::shared_ptr<const IDatabaseProvider>         databaseProvider;
+	std::shared_ptr<const ICollectionProvider>       collectionProvider;
+	std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider;
 
 	Impl(
-		const std::shared_ptr<const ILogicFactory>& logicFactory,
-		std::shared_ptr<const IUiFactory>           uiFactory,
-		std::shared_ptr<const ISettings>            settings,
-		std::shared_ptr<const IBookExtractor>       bookExtractor,
-		std::shared_ptr<const IReaderController>    readerController,
-		std::shared_ptr<const IDatabaseProvider>    databaseProvider,
-		std::shared_ptr<const ICollectionProvider>  collectionProvider,
-		std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
+		const std::shared_ptr<const ILogicFactory>&      logicFactory,
+		std::shared_ptr<const IUiFactory>                uiFactory,
+		std::shared_ptr<const ISettings>                 settings,
+		std::shared_ptr<const IBookExtractor>            bookExtractor,
+		std::shared_ptr<const IReaderController>         readerController,
+		std::shared_ptr<const IDatabaseProvider>         databaseProvider,
+		std::shared_ptr<const ICollectionProvider>       collectionProvider,
+		std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider
 	)
 		: logicFactory { logicFactory }
 		, uiFactory { std::move(uiFactory) }
@@ -352,14 +352,14 @@ private:
 };
 
 BookInteractor::BookInteractor(
-	const std::shared_ptr<const ILogicFactory>& logicFactory,
-	std::shared_ptr<const IUiFactory>           uiFactory,
-	std::shared_ptr<const ISettings>            settings,
-	std::shared_ptr<const IBookExtractor>       bookExtractor,
-	std::shared_ptr<const IReaderController>    readerController,
-	std::shared_ptr<const IDatabaseProvider>    databaseProvider,
-	std::shared_ptr<const ICollectionProvider>  collectionProvider,
-	std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
+	const std::shared_ptr<const ILogicFactory>&      logicFactory,
+	std::shared_ptr<const IUiFactory>                uiFactory,
+	std::shared_ptr<const ISettings>                 settings,
+	std::shared_ptr<const IBookExtractor>            bookExtractor,
+	std::shared_ptr<const IReaderController>         readerController,
+	std::shared_ptr<const IDatabaseProvider>         databaseProvider,
+	std::shared_ptr<const ICollectionProvider>       collectionProvider,
+	std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider
 )
 	: m_impl { logicFactory,
 	           std::move(uiFactory),
