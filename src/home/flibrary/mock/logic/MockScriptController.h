@@ -28,6 +28,21 @@ public: // IScriptController
 	MOCK_METHOD(void, Save, (), (override));
 };
 
+class MockScriptControllerProvider : public IScriptControllerProvider
+{
+public: // IScriptControllerProvider
+	MOCK_METHOD(std::shared_ptr<IScriptController>, GetScriptController, (), (const, override));
+};
+
+class MockFillTemplateConverter : public IFillTemplateConverter
+{
+public: // IFillTemplateConverter
+	MOCK_METHOD(bool, IsValid, (), (const, noexcept, override));
+	MOCK_METHOD(void, Fill, (DB::IDatabase & db, const QString& outputFileTemplate, Util::ExtractedBook& book, const QString& dstFolder), (const, override));
+};
+
 static_assert(!std::is_abstract_v<MockScriptController>, "MockScriptController is abstract!");
+static_assert(!std::is_abstract_v<MockScriptControllerProvider>, "MockScriptControllerProvider is abstract!");
+static_assert(!std::is_abstract_v<MockFillTemplateConverter>, "MockFillTemplateConverter is abstract!");
 
 } // namespace HomeCompa::Flibrary::Test
