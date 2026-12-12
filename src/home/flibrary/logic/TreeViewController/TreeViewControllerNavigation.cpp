@@ -15,6 +15,7 @@
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
 #include "interface/logic/IBookSearchController.h"
+#include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 
 #include "ChangeNavigationController/GroupController.h"
@@ -22,7 +23,6 @@
 #include "data/DataProvider.h"
 #include "data/ModelProvider.h"
 #include "database/DatabaseUtil.h"
-#include "shared/BooksContextMenuProvider.h"
 #include "shared/MenuItems.h"
 #include "util/ColorUtil.h"
 #include "util/FunctorExecutionForwarder.h"
@@ -911,7 +911,7 @@ private:
 		static_cast<NavigationMode>(mode) == tableMode ? self.RequestNavigation(true) : models[static_cast<size_t>(tableMode)].reset();
 	}
 
-	static IDataItem::Ptr TreeMenuRequester(DB::IDatabase&, const QString&, const RequestContextMenuOptions options, IDataItem::Ptr result = {})
+	IDataItem::Ptr TreeMenuRequester(DB::IDatabase&, const QString&, const RequestContextMenuOptions options, IDataItem::Ptr result = {}) const
 	{
 		if (!(options & RequestContextMenuOptions::IsTree))
 			return {};
@@ -919,7 +919,7 @@ private:
 		if (!result)
 			result = MenuItem::Create();
 
-		BooksContextMenuProvider::AddTreeMenuItems(result, options);
+		ILogicFactory::Lock(logicFactory)->CreateBooksContextMenuProvider()->AddTreeMenuItems(result, options);
 		return result;
 	}
 

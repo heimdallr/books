@@ -34,6 +34,7 @@
 #include "model/TreeModel.h"
 #include "script/CommandExecutor.h"
 #include "script/ScriptController.h"
+#include "shared/BooksContextMenuProvider.h"
 #include "shared/BookInteractor.h"
 #include "shared/CommandLine.h"
 #include "shared/FilterController.h"
@@ -61,6 +62,7 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 {
 	builder.registerType<DB::DatabaseFactory>().as<DB::IFactory>();
 
+	builder.registerType<BooksContextMenuProvider>().as<IBooksContextMenuProvider>();
 	builder.registerType<BooksExtractor>().as<IBooksExtractor>();
 	builder.registerType<CollectionAutoUpdater>().as<ICollectionAutoUpdater>();
 	builder.registerType<CollectionCleanerLogic>().as<ICollectionCleaner>();

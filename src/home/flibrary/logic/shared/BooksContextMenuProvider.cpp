@@ -27,6 +27,7 @@
 
 #include "ChangeNavigationController/GroupController.h"
 #include "database/DatabaseUtil.h"
+#include "util/bookhash/flihash.h"
 #include "util/language.h"
 
 #include "Constant.h"
@@ -210,10 +211,16 @@ void CreateHashMenu(const IDataItem::Ptr& root, const ITreeViewController::Reque
 		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HashCompareEnabled)).toString(), MenuItem::Column::Enabled);
 }
 
-void CreateTreeMenu(const IDataItem::Ptr& root, const ITreeViewController::RequestContextMenuOptions options)
+void AddTreeMenuItemsImpl(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options)
 {
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::IsTree))
-		BooksContextMenuProvider::AddTreeMenuItems(AddMenuItem(root, TREE, Tr(TREE)), options);
+	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeCollapsed))
+		AddMenuItem(parent, TREE_EXPAND, Tr(TREE_EXPAND), BooksMenuAction::Expand);
+	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeExpanded))
+		AddMenuItem(parent, TREE_COLLAPSE, Tr(TREE_COLLAPSE), BooksMenuAction::Collapse);
+	AddMenuItem(parent, Loc::TREE_COLLAPSE_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_COLLAPSE_ALL), BooksMenuAction::CollapseAll)
+		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasExpanded)).toString(), MenuItem::Column::Enabled);
+	AddMenuItem(parent, Loc::TREE_EXPAND_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_EXPAND_ALL), BooksMenuAction::ExpandAll)
+		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasCollapsed)).toString(), MenuItem::Column::Enabled);
 }
 
 } // namespace
@@ -255,7 +262,8 @@ public:
 
 		m_databaseProvider->Execute(
 			{ "Create context menu",
-			  [id      = index.data(Role::Id).toString(),
+			  [
+			   id      = index.data(Role::Id).toString(),
 			   type    = index.data(Role::Type).value<ItemType>(),
 			   removed = index.data(Role::IsRemoved).toBool(),
 			   options,
@@ -278,7 +286,9 @@ public:
 				  }
 
 				  CreateCheckMenu(result);
-				  CreateTreeMenu(result, options);
+				  if (!!(options & ITreeViewController::RequestContextMenuOptions::IsTree))
+					  AddTreeMenuItemsImpl(AddMenuItem(result, TREE, Tr(TREE)), options);
+
 				  CreateChangeLangMenu(result, currentLocale);
 				  CreateHashMenu(result, options);
 
@@ -717,13 +727,13 @@ private:
 	}
 
 	void SendAsImpl(
-		QAbstractItemModel*           model,
-		const QModelIndex&            index,
-		const QList<QModelIndex>&     indexList,
-		IDataItem::Ptr                item,
-		Callback                      callback,
+		QAbstractItemModel*            model,
+		const QModelIndex&             index,
+		const QList<QModelIndex>&      indexList,
+		IDataItem::Ptr                 item,
+		Callback                       callback,
 		const IBooksExtractor::Extract f,
-		const SendSettings&           sendSettings = {}
+		const SendSettings&            sendSettings = {}
 	) const
 	{
 		auto       outputFileNameTemplate = m_settings->Get(Constant::Settings::EXPORT_TEMPLATE_KEY, IScriptController::GetDefaultOutputFileNameTemplate());
@@ -732,15 +742,15 @@ private:
 	}
 
 	void Send(
-		QAbstractItemModel*           model,
-		const QModelIndex&            index,
-		const QList<QModelIndex>&     indexList,
-		IDataItem::Ptr                item,
-		Callback                      callback,
+		QAbstractItemModel*            model,
+		const QModelIndex&             index,
+		const QList<QModelIndex>&      indexList,
+		IDataItem::Ptr                 item,
+		Callback                       callback,
 		const IBooksExtractor::Extract f,
-		const QString&                outputFileNameTemplate,
-		const bool                    dstFolderRequired,
-		const SendSettings&           sendSettings
+		const QString&                 outputFileNameTemplate,
+		const bool                     dstFolderRequired,
+		const SendSettings&            sendSettings
 	) const
 	{
 		auto dir = dstFolderRequired ? m_uiFactory->GetExistingDirectory(Constant::Settings::EXPORT_DIALOG_KEY, Loc::SELECT_SEND_TO_FOLDER) : QString();
@@ -900,18 +910,6 @@ private:
 	const int                                             m_starSymbol { m_settings->Get(Constant::Settings::PREFER_USER_RATE_STAR_SYMBOL_KEY, Constant::Settings::STAR_SYMBOL_DEFAULT) };
 };
 
-void BooksContextMenuProvider::AddTreeMenuItems(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options)
-{
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeCollapsed))
-		AddMenuItem(parent, TREE_EXPAND, Tr(TREE_EXPAND), BooksMenuAction::Expand);
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeExpanded))
-		AddMenuItem(parent, TREE_COLLAPSE, Tr(TREE_COLLAPSE), BooksMenuAction::Collapse);
-	AddMenuItem(parent, Loc::TREE_COLLAPSE_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_COLLAPSE_ALL), BooksMenuAction::CollapseAll)
-		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasExpanded)).toString(), MenuItem::Column::Enabled);
-	AddMenuItem(parent, Loc::TREE_EXPAND_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_EXPAND_ALL), BooksMenuAction::ExpandAll)
-		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasCollapsed)).toString(), MenuItem::Column::Enabled);
-}
-
 BooksContextMenuProvider::BooksContextMenuProvider(
 	const std::shared_ptr<const ILogicFactory>& logicFactory,
 	std::shared_ptr<const ISettings>            settings,
@@ -952,4 +950,9 @@ void BooksContextMenuProvider::OnContextMenuTriggered(QAbstractItemModel* model,
 {
 	const auto invoker = FindSecond(MENU_HANDLERS, item->GetData(MenuItem::Column::Id).toInt());
 	std::invoke(invoker, *m_impl, model, std::cref(index), std::cref(indexList), std::move(item), std::move(callback));
+}
+
+void BooksContextMenuProvider::AddTreeMenuItems(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options) const
+{
+	AddTreeMenuItemsImpl(parent, options);
 }

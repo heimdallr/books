@@ -18,7 +18,7 @@ public:
 	MOCK_METHOD(std::unique_ptr<Util::IExecutor>, GetExecutor, (Util::ExecutorInitializer initializer), (const, override));
 	MOCK_METHOD(std::shared_ptr<class GroupController>, CreateGroupController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IBookSearchController>, CreateSearchController, (), (const, override));
-	MOCK_METHOD(std::shared_ptr<class BooksContextMenuProvider>, CreateBooksContextMenuProvider, (), (const, override));
+	MOCK_METHOD(std::shared_ptr<class IBooksContextMenuProvider>, CreateBooksContextMenuProvider, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IUserDataController>, CreateUserDataController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IBooksExtractor>, CreateBooksExtractor, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IInpxGenerator>, CreateInpxGenerator, (), (const, override));

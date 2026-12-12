@@ -6,31 +6,24 @@
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
+#include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/ICollectionProvider.h"
-#include "interface/logic/IDataItem.h"
 #include "interface/logic/IDataProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/ILogicFactory.h"
 #include "interface/logic/IProgressController.h"
 #include "interface/logic/IReaderController.h"
 #include "interface/logic/IScriptController.h"
-#include "interface/logic/ITreeViewController.h"
 #include "interface/ui/IUiFactory.h"
-
-#include "util/bookhash/flihash.h"
-
-class QAbstractItemModel;
-class QModelIndex;
 
 namespace HomeCompa::Flibrary {
 
-class BooksContextMenuProvider final
+class BooksContextMenuProvider final : public IBooksContextMenuProvider
 {
 	NON_COPY_MOVABLE(BooksContextMenuProvider)
 
 public:
 	using Callback = std::function<void(const IDataItem::Ptr& menuItem, const std::set<QString>& ids)>;
-	static void AddTreeMenuItems(const IDataItem::Ptr& parent, ITreeViewController::RequestContextMenuOptions options);
 
 public:
 	BooksContextMenuProvider(
@@ -44,11 +37,12 @@ public:
 		std::shared_ptr<IScriptController>          scriptController,
 		std::shared_ptr<IMainProgressController>    progressController
 	);
-	~BooksContextMenuProvider();
+	~BooksContextMenuProvider() override;
 
-public:
-	void Request(const QModelIndex& index, ITreeViewController::RequestContextMenuOptions options, Callback callback);
-	void OnContextMenuTriggered(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const;
+private: // IBooksContextMenuProvider
+	void Request(const QModelIndex& index, ITreeViewController::RequestContextMenuOptions options, Callback callback) override;
+	void OnContextMenuTriggered(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override;
+	void AddTreeMenuItems(const IDataItem::Ptr& parent, ITreeViewController::RequestContextMenuOptions options) const override;
 
 private:
 	class Impl;

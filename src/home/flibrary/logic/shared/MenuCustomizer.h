@@ -1,11 +1,13 @@
 #pragma once
 
+#include "fnd/ISettings.h"
+#include "fnd/NonCopyMovable.h"
+#include "fnd/memory.h"
+
 #include "interface/logic/IMenuCustomizer.h"
 #include "interface/ui/IUiFactory.h"
 
 #include "gutil/interface/IParentWidgetProvider.h"
-
-#include "BooksContextMenuProvider.h"
 
 namespace HomeCompa::Flibrary {
 

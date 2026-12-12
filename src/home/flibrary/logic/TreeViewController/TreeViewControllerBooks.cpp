@@ -12,11 +12,11 @@
 #include "interface/constants/Localization.h"
 #include "interface/constants/ModelRole.h"
 #include "interface/constants/SettingsConstant.h"
+#include "interface/logic/IBooksContextMenuProvider.h"
 
 #include "data/DataProvider.h"
 #include "data/ModelProvider.h"
 #include "database/DatabaseUtil.h"
-#include "shared/BooksContextMenuProvider.h"
 
 #include "QtTypes.h"
 #include "log.h"

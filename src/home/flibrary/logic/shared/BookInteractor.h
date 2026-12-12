@@ -1,13 +1,15 @@
 #pragma once
 
+#include "fnd/NonCopyMovable.h"
+#include "fnd/memory.h"
+
 #include "interface/logic/IBookExtractor.h"
 #include "interface/logic/IBookInteractor.h"
 #include "interface/logic/ICollectionProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/IReaderController.h"
 #include "interface/logic/IScriptController.h"
-
-#include "BooksContextMenuProvider.h"
+#include "interface/ui/IUiFactory.h"
 
 namespace HomeCompa::Flibrary {
 

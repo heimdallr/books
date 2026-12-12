@@ -10,9 +10,11 @@
 #include "interface/constants/ModelRole.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/logic/IBookSearchController.h"
+#include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
 #include "interface/logic/IOpdsController.h"
+#include "interface/logic/IScriptController.h"
 #include "interface/logic/IUpdateChecker.h"
 #include "interface/logic/IUserDataController.h"
 
@@ -23,7 +25,6 @@
 #include "TreeViewController/TreeViewControllerNavigation.h"
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
-#include "shared/BooksContextMenuProvider.h"
 #include "shared/ZipProgressCallback.h"
 #include "util/translit.h"
 
@@ -313,9 +314,9 @@ std::shared_ptr<IBookSearchController> LogicFactory::CreateSearchController() co
 	return m_impl->container.resolve<IBookSearchController>();
 }
 
-std::shared_ptr<BooksContextMenuProvider> LogicFactory::CreateBooksContextMenuProvider() const
+std::shared_ptr<IBooksContextMenuProvider> LogicFactory::CreateBooksContextMenuProvider() const
 {
-	return m_impl->container.resolve<BooksContextMenuProvider>();
+	return m_impl->container.resolve<IBooksContextMenuProvider>();
 }
 
 std::shared_ptr<IUserDataController> LogicFactory::CreateUserDataController() const
