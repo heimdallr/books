@@ -835,7 +835,7 @@ jobs:
                 --gcov-executable gcov-14 \
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
-                --exclude ".*/unit-tests/.*" \
+                --exclude ".*/unit-test.*" \
                 --exclude ".*/mock/.*" \
                 --exclude-unreachable-branches \
                 --exclude-throw-branches \
