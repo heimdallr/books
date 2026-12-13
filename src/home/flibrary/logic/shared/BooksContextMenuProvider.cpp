@@ -23,9 +23,9 @@
 #include "interface/localization.h"
 #include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
+#include "interface/logic/IGroupController.h"
 #include "interface/logic/IInpxGenerator.h"
 
-#include "ChangeNavigationController/GroupController.h"
 #include "database/DatabaseUtil.h"
 #include "util/bookhash/flihash.h"
 #include "util/language.h"
@@ -262,8 +262,7 @@ public:
 
 		m_databaseProvider->Execute(
 			{ "Create context menu",
-			  [
-			   id      = index.data(Role::Id).toString(),
+			  [id      = index.data(Role::Id).toString(),
 			   type    = index.data(Role::Type).value<ItemType>(),
 			   removed = index.data(Role::IsRemoved).toBool(),
 			   options,
@@ -419,7 +418,7 @@ private: // IContextMenuHandler
 
 	void AddToGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::AddToGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::AddToGroup);
 	}
 
 	void MoveToNewGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -429,12 +428,12 @@ private: // IContextMenuHandler
 
 	void MoveToGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::MoveToGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::MoveToGroup);
 	}
 
 	void RemoveFromGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::RemoveFromGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::RemoveFromGroup);
 	}
 
 	void RemoveFromAllGroups(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -608,7 +607,8 @@ private: // IContextMenuHandler
 				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
 					  auto* data = new QMimeData;
 					  data->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, serialized);
-					  QGuiApplication::clipboard()->setMimeData(data);
+					  if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+						  QGuiApplication::clipboard()->setMimeData(data);
 					  callback(item, ids);
 				  };
 			  } }
@@ -673,8 +673,7 @@ private: // IContextMenuHandler
 	void ClearHistory(QAbstractItemModel*, const QModelIndex&, const QList<QModelIndex>&, IDataItem::Ptr item, Callback callback) const override
 	{
 		m_databaseProvider->ExecuteWritable({ "Clear history", [this, item = std::move(item), callback = std::move(callback)](DB::IDatabaseWritable& db) mutable {
-												 const auto lang = item->GetData(MenuItem::Column::Parameter).toStdString();
-												 const auto tr   = db.CreateTransaction();
+												 const auto tr = db.CreateTransaction();
 												 tr->CreateCommand(std::format("delete from {}", DatabaseUtil::GetHistoryTableName(*m_settings)))->Execute();
 												 tr->Commit();
 												 return [this, item = std::move(item), callback = std::move(callback)](size_t) {
@@ -696,7 +695,7 @@ private:
 	{
 		auto idList = ILogicFactory::Lock(m_logicFactory)->GetSelectedBookIds(model, index, indexList, { Role::Id });
 		if (idList.empty())
-			return;
+			return callback(item, {});
 
 		std::transform(std::next(idList.begin()), idList.end(), std::back_inserter(idList.front()), [](auto& id) {
 			return std::move(id.front());
@@ -804,11 +803,11 @@ private:
 		});
 	}
 
-	GroupController::Ids GetSelected(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
+	IGroupController::Ids GetSelected(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
 	{
 		auto selected = ILogicFactory::Lock(m_logicFactory)->GetSelectedBookIds(model, index, indexList, { Role::Id });
 
-		GroupController::Ids ids;
+		IGroupController::Ids ids;
 		ids.reserve(selected.size());
 		std::ranges::transform(selected, std::inserter(ids, ids.end()), [](const auto& item) {
 			return item.front().toLongLong();

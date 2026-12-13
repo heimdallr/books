@@ -8,6 +8,7 @@
 #include "fnd/StrUtil.h"
 
 #include "database/interface/IDatabase.h"
+#include "database/interface/ITransaction.h"
 
 #include "interface/logic/IDatabaseProvider.h"
 
@@ -101,6 +102,11 @@ std::unique_ptr<T> CreateDatabase()
 		});
 
 		eventLoop.exec();
+
+		const auto tr = db->CreateTransaction();
+		tr->CreateCommand("CREATE TABLE IF NOT EXISTS History (BookID INTEGER PRIMARY KEY NOT NULL, CreatedAt DATETIME NOT NULL)")->Execute();
+		tr->CreateCommand("CREATE INDEX IF NOT EXISTS IX_History_BookID ON History (BookID)")->Execute();
+		tr->Commit();
 
 		return DB::Factory::Create<T>(DB::IFactory::Impl::Sqlite, std::format(R"(path="{}")", dbPath));
 	}

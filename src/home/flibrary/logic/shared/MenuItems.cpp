@@ -92,7 +92,7 @@ left join Groups_List_User_View gw on gw.GroupID = g.GroupID and gw.BookID = :id
 	AddMenuItem(move, GROUPS_TO_NEW, Tr(GROUPS_TO_NEW), GroupsMenuAction::MoveToNewGroup)->SetData(QString::number(-1), MenuItem::Column::Parameter);
 }
 
-void ExecuteGroupAction(const GroupController& controller, GroupActionFunction invoker, const GroupController::Id id, GroupController::Ids ids, GroupController::Callback callback)
+void ExecuteGroupAction(const IGroupController& controller, GroupActionFunction invoker, const IGroupController::Id id, IGroupController::Ids ids, IGroupController::Callback callback)
 {
 	std::invoke(invoker, controller, id, std::move(ids), std::move(callback));
 }

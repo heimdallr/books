@@ -13,13 +13,13 @@
 #include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
+#include "interface/logic/IGroupController.h"
 #include "interface/logic/IOpdsController.h"
 #include "interface/logic/IScriptController.h"
 #include "interface/logic/IUpdateChecker.h"
 #include "interface/logic/IUserDataController.h"
 
 #include "Annotation/ArchiveParser.h"
-#include "ChangeNavigationController/GroupController.h"
 #include "Hypodermic/Hypodermic.h"
 #include "TreeViewController/TreeViewControllerBooks.h"
 #include "TreeViewController/TreeViewControllerNavigation.h"
@@ -304,9 +304,9 @@ std::unique_ptr<Util::IExecutor> LogicFactory::GetExecutor(Util::ExecutorInitial
 	return Util::ExecutorFactory::Create(Util::ExecutorImpl::Async, std::move(initializer));
 }
 
-std::shared_ptr<GroupController> LogicFactory::CreateGroupController() const
+std::shared_ptr<IGroupController> LogicFactory::CreateGroupController() const
 {
-	return m_impl->container.resolve<GroupController>();
+	return m_impl->container.resolve<IGroupController>();
 }
 
 std::shared_ptr<IBookSearchController> LogicFactory::CreateSearchController() const

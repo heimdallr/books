@@ -2,6 +2,8 @@
 
 #include <functional>
 
+#include "util/BookUtil.h"
+
 namespace HomeCompa::Flibrary {
 
 class IBooksExtractor // NOLINT(cppcoreguidelines-special-member-functions)

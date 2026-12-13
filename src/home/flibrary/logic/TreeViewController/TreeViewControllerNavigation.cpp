@@ -18,7 +18,6 @@
 #include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 
-#include "ChangeNavigationController/GroupController.h"
 #include "data/DataItem.h"
 #include "data/DataProvider.h"
 #include "data/ModelProvider.h"
@@ -426,7 +425,7 @@ private: // IContextMenuHandler
 
 	void OnAddToGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::AddToGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::AddToGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnMoveToNewGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
@@ -436,12 +435,12 @@ private: // IContextMenuHandler
 
 	void OnMoveToGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::MoveToGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::MoveToGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::RemoveFromGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::RemoveFromGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromAllGroupsTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
@@ -451,27 +450,27 @@ private: // IContextMenuHandler
 
 	void OnRemoveFromGroupOneItemTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveFromGroup, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveFromGroup, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllBooksTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveBooks, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveBooks, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllAuthorsTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveAuthors, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveAuthors, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllSeriesTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveSeries, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveSeries, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllKeywordsTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveKeywords, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveKeywords, index, item, std::move(callback));
 	}
 
 	void OnAuthorReviewTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr&, Callback callback) const override
@@ -829,7 +828,7 @@ private:
 		const auto  id            = item->GetData(MenuItem::Column::Parameter).toLongLong();
 		auto        controller    = ILogicFactory::Lock(logicFactory)->CreateGroupController();
 		const auto& controllerRef = *controller;
-		ExecuteGroupAction(controllerRef, invoker, id, GetSelected<GroupController::Id>(index, indexList), [callback = std::move(callback), controller = std::move(controller)](auto) mutable {
+		ExecuteGroupAction(controllerRef, invoker, id, GetSelected<IGroupController::Id>(index, indexList), [callback = std::move(callback), controller = std::move(controller)](auto) mutable {
 			callback();
 			controller.reset();
 		});

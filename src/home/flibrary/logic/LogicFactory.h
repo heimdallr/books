@@ -26,7 +26,7 @@ private: // ILogicFactory
 	[[nodiscard]] std::shared_ptr<ITreeViewController>       GetTreeViewController(ItemType type) const override;
 	[[nodiscard]] std::shared_ptr<ArchiveParser>             CreateArchiveParser() const override;
 	[[nodiscard]] std::unique_ptr<Util::IExecutor>           GetExecutor(Util::ExecutorInitializer initializer) const override;
-	[[nodiscard]] std::shared_ptr<GroupController>           CreateGroupController() const override;
+	[[nodiscard]] std::shared_ptr<IGroupController>          CreateGroupController() const override;
 	[[nodiscard]] std::shared_ptr<IBookSearchController>     CreateSearchController() const override;
 	[[nodiscard]] std::shared_ptr<IBooksContextMenuProvider> CreateBooksContextMenuProvider() const override;
 	[[nodiscard]] std::shared_ptr<IUserDataController>       CreateUserDataController() const override;

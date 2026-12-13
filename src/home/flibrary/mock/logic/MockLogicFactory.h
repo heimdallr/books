@@ -16,7 +16,7 @@ public:
 	MOCK_METHOD(std::shared_ptr<class ITreeViewController>, GetTreeViewController, (ItemType type), (const, override));
 	MOCK_METHOD(std::shared_ptr<class ArchiveParser>, CreateArchiveParser, (), (const, override));
 	MOCK_METHOD(std::unique_ptr<Util::IExecutor>, GetExecutor, (Util::ExecutorInitializer initializer), (const, override));
-	MOCK_METHOD(std::shared_ptr<class GroupController>, CreateGroupController, (), (const, override));
+	MOCK_METHOD(std::shared_ptr<class IGroupController>, CreateGroupController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IBookSearchController>, CreateSearchController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IBooksContextMenuProvider>, CreateBooksContextMenuProvider, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IUserDataController>, CreateUserDataController, (), (const, override));

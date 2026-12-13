@@ -17,27 +17,32 @@ class QString;
 
 namespace HomeCompa::Flibrary {
 
+#define REQUEST_CONTEXT_MENU_ITEMS_X_MACRO                         \
+		REQUEST_CONTEXT_MENU_ITEM(IsTree                     , 0 ) \
+		REQUEST_CONTEXT_MENU_ITEM(HasExpanded                , 1 ) \
+		REQUEST_CONTEXT_MENU_ITEM(HasCollapsed               , 2 ) \
+		REQUEST_CONTEXT_MENU_ITEM(NodeExpanded               , 3 ) \
+		REQUEST_CONTEXT_MENU_ITEM(NodeCollapsed              , 4 ) \
+		REQUEST_CONTEXT_MENU_ITEM(HasSelection               , 5 ) \
+		REQUEST_CONTEXT_MENU_ITEM(AllowDestructiveOperations , 6 ) \
+		REQUEST_CONTEXT_MENU_ITEM(IsArchive                  , 7 ) \
+		REQUEST_CONTEXT_MENU_ITEM(ShowRemoved                , 8 ) \
+		REQUEST_CONTEXT_MENU_ITEM(UniFilterEnabled           , 9 ) \
+		REQUEST_CONTEXT_MENU_ITEM(HashCompareEnabled         , 10) \
+		REQUEST_CONTEXT_MENU_ITEM(NavigationModeIsHistory    , 11)
+
 class ITreeViewController // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
 	using RequestContextMenuCallback = std::function<void(const QString& id, const IDataItem::Ptr& item, const std::set<QString>& ids)>;
 	using CreateNewItem              = std::function<void()>;
 	using RemoveItems                = std::function<void(const QList<QModelIndex>& indexList)>;
-	enum class RequestContextMenuOptions
+	enum class RequestContextMenuOptions : uint16_t
 	{
-		None                       = 0,
-		IsTree                     = 1 << 0,
-		HasExpanded                = 1 << 1,
-		HasCollapsed               = 1 << 2,
-		NodeExpanded               = 1 << 3,
-		NodeCollapsed              = 1 << 4,
-		HasSelection               = 1 << 5,
-		AllowDestructiveOperations = 1 << 6,
-		IsArchive                  = 1 << 7,
-		ShowRemoved                = 1 << 8,
-		UniFilterEnabled           = 1 << 9,
-		HashCompareEnabled         = 1 << 10,
-		NavigationModeIsHistory    = 1 << 11,
+		None = 0,
+#define REQUEST_CONTEXT_MENU_ITEM(NAME, SHIFT) NAME = 1 << SHIFT,
+		REQUEST_CONTEXT_MENU_ITEMS_X_MACRO
+#undef REQUEST_CONTEXT_MENU_ITEM
 	};
 
 public:

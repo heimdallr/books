@@ -8,6 +8,7 @@
 
 #include "Annotation/AnnotationController.h"
 #include "Annotation/AuthorAnnotationController.h"
+#include "ChangeNavigationController/GroupController.h"
 #include "ChangeNavigationController/SearchController.h"
 #include "Collection/CollectionAutoUpdater.h"
 #include "Collection/CollectionCleaner.h"
@@ -34,8 +35,8 @@
 #include "model/TreeModel.h"
 #include "script/CommandExecutor.h"
 #include "script/ScriptController.h"
-#include "shared/BooksContextMenuProvider.h"
 #include "shared/BookInteractor.h"
+#include "shared/BooksContextMenuProvider.h"
 #include "shared/CommandLine.h"
 #include "shared/FilterController.h"
 #include "shared/ImageViewerController.h"
@@ -72,6 +73,7 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<DataItemFactory>().as<IDataItemFactory>();
 	builder.registerType<FilteredProxyModel>().as<AbstractFilteredProxyModel>();
 	builder.registerType<GenreModel>().as<IGenreModel>();
+	builder.registerType<GroupController>().as<IGroupController>();
 	builder.registerType<ImageViewerController>().as<IImageViewerController>();
 	builder.registerType<LanguageModel>().as<ILanguageModel>();
 	builder.registerType<ListModel>().as<AbstractListModel>();

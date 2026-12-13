@@ -23,9 +23,6 @@ class BooksContextMenuProvider final : public IBooksContextMenuProvider
 	NON_COPY_MOVABLE(BooksContextMenuProvider)
 
 public:
-	using Callback = std::function<void(const IDataItem::Ptr& menuItem, const std::set<QString>& ids)>;
-
-public:
 	BooksContextMenuProvider(
 		const std::shared_ptr<const ILogicFactory>& logicFactory,
 		std::shared_ptr<const ISettings>            settings,
