@@ -14,7 +14,6 @@
 #include "data/DataItem.h"
 #include "util/ImageUtil.h"
 
-#include "BookInteractor.h"
 #include "log.h"
 
 using namespace HomeCompa::Flibrary;

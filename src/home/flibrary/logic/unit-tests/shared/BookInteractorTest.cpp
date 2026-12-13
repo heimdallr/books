@@ -41,6 +41,8 @@ enum class InteractMode : uint8_t
 #undef NAVIGATION_MODE_ITEM
 };
 
+struct BookInteractorTestBase : testing::Test
+{
 #define BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO              \
 	BOOK_INTERACTOR_TEST_MOCK_ITEM(Settings)                 \
 	BOOK_INTERACTOR_TEST_MOCK_ITEM(CollectionProvider)       \
@@ -54,8 +56,6 @@ enum class InteractMode : uint8_t
 	BOOK_INTERACTOR_TEST_MOCK_ITEM(FillTemplateConverter)    \
 	BOOK_INTERACTOR_TEST_MOCK_ITEM(UiFactory)
 
-struct BookInteractorTestBase : testing::Test
-{
 #define BOOK_INTERACTOR_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
 	BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
 #undef BOOK_INTERACTOR_TEST_MOCK_ITEM
@@ -66,6 +66,7 @@ struct BookInteractorTestBase : testing::Test
 		BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
 #undef BOOK_INTERACTOR_TEST_MOCK_ITEM
 	} };
+#undef BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<DB::IDatabaseWritable> databaseWritable { CreateDatabase<DB::IDatabaseWritable>() };
 	std::shared_ptr<DB::IDatabase>         database { CreateDatabase<DB::IDatabase>() };
@@ -265,8 +266,6 @@ struct BookInteractorTest<ModeTag<InteractMode::NavigationLink>> : BookInteracto
 		EXPECT_NO_THROW(navigationLinkImpl(BookItem::Column::Genre, collectionContent.genreTitle));
 	}
 };
-
-#undef BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
 
 constexpr std::array ALL_MODES = {
 #define INTERACT_ITEM(NAME) InteractMode::NAME,
