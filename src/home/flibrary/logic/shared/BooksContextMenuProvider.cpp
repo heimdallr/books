@@ -607,7 +607,7 @@ private: // IContextMenuHandler
 				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
 					  auto* data = new QMimeData;
 					  data->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, serialized);
-					  if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
+					  if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
 						  QGuiApplication::clipboard()->setMimeData(data);
 					  callback(item, ids);
 				  };

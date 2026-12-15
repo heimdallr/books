@@ -1,5 +1,6 @@
 #include <future>
 #include <mutex>
+#include <thread>
 
 #include <QCoreApplication>
 #include <QThread>
