@@ -151,7 +151,32 @@ private: // QAbstractItemModel
 
 	Qt::ItemFlags flags(const QModelIndex& index) const override
 	{
-		return QIdentityProxyModel::flags(index) | GetItemFlags(index);
+		if (!index.isValid())
+			return Qt::NoItemFlags;
+
+		Qt::ItemFlags flags = QIdentityProxyModel::flags(index);
+		if (IsOneOf(Column::Title, Column::Icon))
+			return flags;
+
+		const auto key       = index.data(ModelRole::Key).toString();
+		const auto abilities = m_menuCustomizer->GetAbilities(key);
+
+		flags |= Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+
+		if (index.column() == Column::Hotkey && !!(abilities & IMenuCustomizer::ItemAbility::Hotkey))
+			flags |= Qt::ItemIsEditable;
+
+		if (index.column() == Column::Hidden && !!(abilities & IMenuCustomizer::ItemAbility::Hide))
+			flags |= Qt::ItemIsUserCheckable;
+
+		if (index.column() == Column::OnToolbar && !!(abilities & IMenuCustomizer::ItemAbility::Hotkey))
+		{
+			flags |= Qt::ItemIsUserCheckable;
+			if (!m_menuCustomizer->GetIcon(key).isValid())
+				flags &= ~Qt::ItemIsEnabled;
+		}
+
+		return flags;
 	}
 
 private:
@@ -252,7 +277,7 @@ private:
 						break;
 
 					case Qt::CheckStateRole:
-						if (!(m_menuCustomizer->GetAbilities(key) & IMenuCustomizer::ItemAbility::Hotkey) || !m_menuCustomizer->GetIcon(key).isValid())
+						if (!(m_menuCustomizer->GetAbilities(key) & IMenuCustomizer::ItemAbility::Hotkey))
 							return {};
 						if (const auto hidden = m_menuCustomizer->AddedToToolbar(key); hidden.isValid())
 							return hidden.toBool() ? Qt::Checked : Qt::Unchecked;
@@ -268,29 +293,6 @@ private:
 		}
 
 		return QIdentityProxyModel::data(index, role);
-	}
-
-	Qt::ItemFlags GetItemFlags(const QModelIndex& index) const
-	{
-		Qt::ItemFlags flags = Qt::NoItemFlags;
-		if (IsOneOf(Column::Title, Column::Icon))
-			return flags;
-
-		const auto key       = index.data(ModelRole::Key).toString();
-		const auto abilities = m_menuCustomizer->GetAbilities(key);
-
-		flags |= Qt::ItemIsEnabled | Qt::ItemIsSelectable;
-
-		if (index.column() == Column::Hotkey && !!(abilities & IMenuCustomizer::ItemAbility::Hotkey))
-			flags |= Qt::ItemIsEditable;
-
-		if (index.column() == Column::Hidden && !!(abilities & IMenuCustomizer::ItemAbility::Hide))
-			flags |= Qt::ItemIsUserCheckable;
-
-		if (index.column() == Column::OnToolbar && !!(abilities & IMenuCustomizer::ItemAbility::Hotkey))
-			flags |= Qt::ItemIsUserCheckable;
-
-		return flags;
 	}
 
 	bool SetShortCut(const QModelIndex& index, const QVariant& value)
