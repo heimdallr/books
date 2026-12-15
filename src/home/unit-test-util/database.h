@@ -47,4 +47,4 @@ UNIT_TEST_UTIL_EXPORT std::unique_ptr<T> CreateDatabase();
 extern template UNIT_TEST_UTIL_EXPORT std::unique_ptr<DB::IDatabase> CreateDatabase();
 extern template UNIT_TEST_UTIL_EXPORT std::unique_ptr<DB::IDatabaseWritable> CreateDatabase();
 
-}
+} // namespace HomeCompa::Test

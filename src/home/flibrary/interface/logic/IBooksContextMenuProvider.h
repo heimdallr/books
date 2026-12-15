@@ -17,9 +17,9 @@ public:
 	virtual ~IBooksContextMenuProvider() = default;
 
 public:
-	virtual void Request(const QModelIndex& index, ITreeViewController::RequestContextMenuOptions options, Callback callback) = 0;
+	virtual void Request(const QModelIndex& index, ITreeViewController::RequestContextMenuOptions options, Callback callback)                                                   = 0;
 	virtual void OnContextMenuTriggered(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const = 0;
-	virtual void AddTreeMenuItems(const IDataItem::Ptr& parent, ITreeViewController::RequestContextMenuOptions options) const = 0;
+	virtual void AddTreeMenuItems(const IDataItem::Ptr& parent, ITreeViewController::RequestContextMenuOptions options) const                                                   = 0;
 };
 
 }
