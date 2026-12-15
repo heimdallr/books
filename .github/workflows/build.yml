@@ -733,11 +733,12 @@ jobs:
             ninja-build \
             python3 \
             python3-pip \
-            xvfb \
-            gcovr
+            xvfb
+
           python3 -m pip install \
             "aqtinstall==${AQT_VERSION}" \
-            "conan==${CONAN_VERSION}"
+            "conan==${CONAN_VERSION}" \
+            "gcovr>=8.2"
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -832,6 +833,7 @@ jobs:
       - name: Generate coverage report
         run: |
           gcovr --root . \
+                -j $(nproc) \
                 --gcov-executable gcov-14 \
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
@@ -839,10 +841,11 @@ jobs:
                 --exclude ".*/mock/.*" \
                 --exclude-unreachable-branches \
                 --exclude-throw-branches \
-                --gcov-ignore-parse-errors \
-                --xml-pretty --output coverage.xml
+                --exclude-lines-by-pattern '^\s*[\}\)]+;?\s*$' \
+                --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+                --xml --output coverage.xml
 
       - name: Upload to Codecov
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
         with:
           files: ./coverage.xml
