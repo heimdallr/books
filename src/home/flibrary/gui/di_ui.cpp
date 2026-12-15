@@ -4,6 +4,7 @@
 #include "StyleApplier/StyleApplierFactory.h"
 #include "dialogs/AddCollectionDialog.h"
 #include "dialogs/ComboBoxTextDialog.h"
+#include "mock/Clipboard.h"
 
 #include "AlphabetPanel.h"
 #include "LineOption.h"
@@ -17,6 +18,7 @@ namespace HomeCompa::Flibrary {
 void DiUi(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container)
 {
 	builder.registerType<AddCollectionDialog>().as<IAddCollectionDialog>();
+	builder.registerType<Clipboard>().as<IClipboard>();
 	builder.registerType<ComboBoxTextDialog>().as<IComboBoxTextDialog>();
 	builder.registerType<LineOption>().as<ILineOption>();
 	builder.registerType<MainWindow>().as<IMainWindow>().singleInstance();

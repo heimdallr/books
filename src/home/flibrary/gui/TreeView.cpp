@@ -6,7 +6,6 @@
 #include <stack>
 
 #include <QActionGroup>
-#include <QClipboard>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
@@ -30,6 +29,7 @@
 #include "interface/logic/IFilterProvider.h"
 #include "interface/logic/IModelSorter.h"
 #include "interface/logic/ITreeViewController.h"
+#include "interface/ui/IClipboard.h"
 #include "interface/ui/ITreeViewDelegate.h"
 
 #include "gutil/util.h"
@@ -893,7 +893,7 @@ private:
 			if (selected.isEmpty() || selected.front().data(Role::Type).template value<ItemType>() != ItemType::Books)
 				return false;
 
-			if (const auto* mimeData = QGuiApplication::clipboard()->mimeData(); mimeData && mimeData->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE) && selected.size() == 1)
+			if (const auto* mimeData = m_uiFactory->CreateClipboard()->GetMimeData(); mimeData && mimeData->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE) && selected.size() == 1)
 				return true;
 
 			return selected.size() == 2 && selected.back().data(Role::Type).template value<ItemType>() == ItemType::Books;

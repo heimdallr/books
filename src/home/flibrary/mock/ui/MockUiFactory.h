@@ -47,6 +47,7 @@ public: // IUiFactory
 	MOCK_METHOD(std::shared_ptr<QDialog>, CreateFilterSettingsDialog, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<IComboBoxTextDialog>, CreateComboBoxTextDialog, (QString title), (const, override));
 	MOCK_METHOD(std::shared_ptr<QMainWindow>, CreateQueryWindow, (), (const, override));
+	MOCK_METHOD(std::shared_ptr<IClipboard>, CreateClipboard, (), (const, override));
 	MOCK_METHOD(QWidget*, CreateCollectionCleaner, (QStackedWidget * stackedWidget), (const, override));
 	MOCK_METHOD(QWidget*, CreateImageViewer, (QStackedWidget * stackedWidget), (const, override));
 	MOCK_METHOD(void, CreateAuthorReview, (long long id), (const, override));

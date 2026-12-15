@@ -2,7 +2,6 @@
 
 #include <filesystem>
 
-#include "interface/constants/Enums.h"
 #include "interface/logic/IDataItem.h"
 #include "interface/logic/IMenuCustomizer.h"
 
@@ -48,6 +47,7 @@ public:
 	[[nodiscard]] virtual std::shared_ptr<QDialog>                    CreateFilterSettingsDialog() const                                           = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IComboBoxTextDialog>  CreateComboBoxTextDialog(QString title) const                                = 0;
 	[[nodiscard]] virtual std::shared_ptr<QMainWindow>                CreateQueryWindow() const                                                    = 0;
+	[[nodiscard]] virtual std::shared_ptr<class IClipboard>           CreateClipboard() const                                                      = 0;
 	virtual QWidget*                                                  CreateCollectionCleaner(QStackedWidget* stackedWidget) const                 = 0;
 	virtual QWidget*                                                  CreateImageViewer(QStackedWidget* stackedWidget) const                       = 0;
 	virtual void                                                      CreateAuthorReview(long long id) const                                       = 0;

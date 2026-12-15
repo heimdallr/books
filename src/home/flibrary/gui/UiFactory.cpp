@@ -30,6 +30,7 @@
 #include "interface/logic/IMenuCustomizer.h"
 #include "interface/logic/IScriptController.h"
 #include "interface/logic/ITreeViewController.h"
+#include "interface/ui/IClipboard.h"
 #include "interface/ui/dialogs/IComboBoxTextDialog.h"
 
 #include "Hypodermic/Hypodermic.h"
@@ -724,6 +725,11 @@ std::shared_ptr<QMainWindow> UiFactory::CreateQueryWindow() const
 	return m_impl->container.resolve<QueryWindow>();
 }
 
+std::shared_ptr<IClipboard> UiFactory::CreateClipboard() const
+{
+	return m_impl->container.resolve<IClipboard>();
+}
+
 QWidget* UiFactory::CreateFastFilterWidget(const QAbstractItemModel& model, const int column, std::function<void(bool, QVariantList)> callback) const
 {
 	auto&      container            = m_impl->container;
@@ -845,7 +851,7 @@ void UiFactory::ShowAbout() const
 			if (link != COPY_VERSION_LINK)
 				return (void)QDesktopServices::openUrl(link);
 
-			QGuiApplication::clipboard()->setText(QString("%1 (%2)").arg(GetApplicationVersion(), GIT_HASH));
+			CreateClipboard()->SetText(QString("%1 (%2)").arg(GetApplicationVersion(), GIT_HASH));
 			QToolTip::showText(QCursor::pos(), Tr(VERSION_COPIED));
 		});
 	}

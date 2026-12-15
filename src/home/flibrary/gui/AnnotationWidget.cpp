@@ -7,7 +7,6 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QDesktopServices>
-#include <QGuiApplication>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
@@ -23,6 +22,7 @@
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
 #include "interface/logic/IDataItem.h"
+#include "interface/ui/IClipboard.h"
 
 #include "gutil/util.h"
 #include "util/FunctorExecutionForwarder.h"
@@ -642,7 +642,7 @@ private:
 	{
 		assert(!m_covers.empty());
 		const auto image = Util::Decode(m_covers[m_currentCoverIndex].bytes);
-		QGuiApplication::clipboard()->setImage(image);
+		m_uiFactory->CreateClipboard()->SetImage(image);
 	}
 
 	void OnSaveImageAsTriggered()

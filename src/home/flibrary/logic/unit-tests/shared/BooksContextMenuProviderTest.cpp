@@ -23,6 +23,7 @@
 #include "mock/logic/MockProgressController.h"
 #include "mock/logic/MockReaderController.h"
 #include "mock/logic/MockScriptController.h"
+#include "mock/ui/MockClipboard.h"
 #include "mock/ui/MockUiFactory.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/book.h"
@@ -50,6 +51,7 @@ struct BooksContextMenuProviderTest : testing::Test
 	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(ReaderController)   \
 	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(ScriptController)   \
 	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(UiFactory)          \
+	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(Clipboard)          \
 	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(Settings)
 
 #define BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
@@ -272,10 +274,7 @@ struct NameGenerator
 template <typename T>
 struct BooksContextMenuProviderTest2 : BooksContextMenuProviderTest
 {
-	static void Test(const IDataItem::Ptr&)
-	{
-		SUCCEED();
-	}
+	static void Test(const IDataItem::Ptr&) = delete;
 };
 
 template <>
@@ -620,7 +619,7 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::SendAsInpxCollec
 	void Test(IDataItem::Ptr&& menuItem)
 	{
 		{
-			EXPECT_CALL(model, setData).WillOnce([this](const QModelIndex&, const QVariant&, const int role) {
+			EXPECT_CALL(model, setData).WillOnce([](const QModelIndex&, const QVariant&, const int role) {
 				EXPECT_EQ(role, Role::Selected);
 				return true;
 			});
@@ -718,7 +717,7 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::ChangeLanguage>>
 	{
 		menuItem->SetData("ja", MenuItem::Column::Parameter);
 		{
-			EXPECT_CALL(model, setData).WillOnce([this](const QModelIndex&, const QVariant&, const int role) {
+			EXPECT_CALL(model, setData).WillOnce([](const QModelIndex&, const QVariant&, const int role) {
 				EXPECT_EQ(role, Role::Selected);
 				return true;
 			});
@@ -792,6 +791,8 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::HashCalculate>> 
 			return 0;
 		});
 		EXPECT_CALL(*m_LogicFactory, GetExecutor).WillOnce(testing::Return(std::move(executor)));
+		EXPECT_CALL(*m_UiFactory, CreateClipboard).WillOnce(testing::Return(m_Clipboard));
+		EXPECT_CALL(*m_Clipboard, SetMimeData);
 
 		CollectionTest collection;
 		EXPECT_CALL(testing::Const(*m_CollectionProvider), GetActiveCollection()).WillOnce(testing::ReturnRef(collection));

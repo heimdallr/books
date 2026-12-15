@@ -2,8 +2,6 @@
 
 #include <ranges>
 
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QMimeData>
 #include <QPointer>
 #include <QTemporaryDir>
@@ -25,6 +23,7 @@
 #include "interface/logic/ICollectionCleaner.h"
 #include "interface/logic/IGroupController.h"
 #include "interface/logic/IInpxGenerator.h"
+#include "interface/ui/IClipboard.h"
 
 #include "database/DatabaseUtil.h"
 #include "util/bookhash/flihash.h"
@@ -582,7 +581,8 @@ private: // IContextMenuHandler
 		const auto& executorRef = *executor;
 		executorRef(
 			{ "calculate book hashes",
-			  [item         = std::move(item),
+			  [this,
+			   item         = std::move(item),
 			   callback     = std::move(callback),
 			   executor     = std::move(executor),
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
@@ -604,11 +604,10 @@ private: // IContextMenuHandler
 						  break;
 				  }
 				  auto serialized = Serialize(toClipboard);
-				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
+				  return [this, item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
 					  auto* data = new QMimeData;
 					  data->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, serialized);
-					  if (qobject_cast<QGuiApplication*>(QCoreApplication::instance()))
-						  QGuiApplication::clipboard()->setMimeData(data);
+					  m_uiFactory->CreateClipboard()->SetMimeData(data);
 					  callback(item, ids);
 				  };
 			  } }
@@ -629,15 +628,16 @@ private: // IContextMenuHandler
 		const auto&     executorRef = *executor;
 		executorRef(
 			{ "compare book hashes",
-			  [item         = std::move(item),
+			  [this,
+			   item         = std::move(item),
 			   callback     = std::move(callback),
 			   executor     = std::move(executor),
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
 			   selectedBook = std::make_pair(index.data(Role::Folder).toString(), index.data(Role::FileName)),
 			   books        = std::move(books),
 			   getHash      = std::move(getHash)](auto&) mutable {
-				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [] {
-					  const auto data = QGuiApplication::clipboard()->mimeData();
+				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [this] {
+					  const auto data = m_uiFactory->CreateClipboard()->GetMimeData();
 					  assert(data && data->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE));
 					  const auto bytes = data->data(Constant::BOOK_HASH_MIME_DATA_TYPE);
 					  return Util::Deserialize(bytes);

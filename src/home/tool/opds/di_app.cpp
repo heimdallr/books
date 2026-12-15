@@ -157,6 +157,11 @@ private: // IUiFactory
 		return {};
 	}
 
+	std::shared_ptr<Flibrary::IClipboard> CreateClipboard() const override
+	{
+		return {};
+	}
+
 	QWidget* CreateFastFilterWidget(const QAbstractItemModel&, int, std::function<void(bool, QVariantList)>) const override
 	{
 		return nullptr;

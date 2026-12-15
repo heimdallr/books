@@ -19,14 +19,14 @@ set /p PRODUCT_GUID=<%BUILD_DIR%\var\uid
 set /p OS=<%BUILD_DIR%\var\os
 
 echo building
-cmake --build %BUILD_DIR% --config Release 2>&1 | %tee_name% %BUILD_DIR%\build.log
+cmake --build %BUILD_DIR% --config Release
 if %errorlevel% NEQ 0 goto Error
 
-cmake --install %BUILD_DIR% --prefix %BUILD_DIR%/FLibrary 2>&1 | %tee_name% %BUILD_DIR%\install.log
+cmake --install %BUILD_DIR% --prefix %BUILD_DIR%/FLibrary
 if %errorlevel% NEQ 0 goto Error
 
 echo testing
-ctest --test-dir %BUILD_DIR% --output-on-failure -C Release 2>&1 | %tee_name% %BUILD_DIR%\test.log
+ctest --test-dir %BUILD_DIR% --output-on-failure -C Release
 if %errorlevel% NEQ 0 goto Error
 
 mkdir %~dp0build\installer

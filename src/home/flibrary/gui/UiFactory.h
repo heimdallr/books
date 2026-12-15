@@ -39,6 +39,7 @@ private: // IUiFactory
 	std::shared_ptr<QDialog>              CreateFilterSettingsDialog() const override;
 	std::shared_ptr<IComboBoxTextDialog>  CreateComboBoxTextDialog(QString title) const override;
 	std::shared_ptr<QMainWindow>          CreateQueryWindow() const override;
+	std::shared_ptr<IClipboard>           CreateClipboard() const override;
 	QWidget*                              CreateFastFilterWidget(const QAbstractItemModel& model, int column, std::function<void(bool, QVariantList)> callback) const override;
 	QWidget*                              CreateChangeSizeWidget(int current, int minimum, int maximum, IChangeSizeWidgetObserver* observer) const override;
 	QMenu*                                CreateCheckableMenu(const std::vector<std::pair<QString, bool>>& values, std::function<void(int, bool)> callback) const override;
