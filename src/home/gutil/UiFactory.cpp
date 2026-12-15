@@ -195,14 +195,14 @@ QStringList UiFactory::GetOpenFileNames(const QString& key, const QString& title
 QString UiFactory::GetOpenFileName(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	return GetFileSystemObj(m_impl->container.resolve<ISettings>(), key, dir, [&](const QString& recentDir) {
-		return m_impl->container.resolve<IFileDialog>()->GetOpenFileName(title, recentDir, filter, options);
+		return m_impl->container.resolve<IFileDialog>()->GetOpenFileName(title, filter, recentDir, options);
 	});
 }
 
 QString UiFactory::GetSaveFileName(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	return GetFileSystemObj(m_impl->container.resolve<ISettings>(), key, dir, [&](const QString& recentDir) {
-		return m_impl->container.resolve<IFileDialog>()->GetSaveFileName(title, recentDir, filter, options);
+		return m_impl->container.resolve<IFileDialog>()->GetSaveFileName(title, filter, recentDir, options);
 	});
 }
 

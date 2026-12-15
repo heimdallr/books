@@ -2827,6 +2827,10 @@ Try again?</source>
         <source>Set icon</source>
         <translation>Установить пиктограмму</translation>
     </message>
+    <message>
+        <source>To add &quot;%1&quot; to the toolbar, set the icon first</source>
+        <translation>Для добавления &quot;%1&quot; на панель инструментов сначала настройте пиктограмму</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyManager</name>

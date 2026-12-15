@@ -2813,6 +2813,10 @@ Try again?</source>
         <source>Set icon</source>
         <translation></translation>
     </message>
+    <message>
+        <source>To add &quot;%1&quot; to the toolbar, set the icon first</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyManager</name>
