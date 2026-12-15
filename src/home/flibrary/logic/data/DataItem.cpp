@@ -60,8 +60,12 @@ void DataItem::RemoveAllChildren()
 void DataItem::SetChildren(std::vector<Ptr> children) noexcept
 {
 	m_children = std::move(children);
-	for (const auto& child : m_children)
-		child->To<DataItem>()->m_parent = this;
+	for (auto&& [child, index] : std::views::zip(m_children, std::views::iota(0)))
+	{
+		auto* typedChild = child->To<DataItem>();
+		typedChild->m_parent = this;
+		typedChild->m_row    = index;
+	}
 }
 
 IDataItem::Ptr DataItem::GetChild(const size_t row) const noexcept
