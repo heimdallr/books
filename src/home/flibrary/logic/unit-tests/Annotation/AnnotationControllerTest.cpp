@@ -13,6 +13,7 @@
 
 #include "interface/constants/Enums.h"
 #include "interface/logic/IAnnotationController.h"
+#include "interface/logic/ILogicFactory.h"
 
 #include "database/mock/MockCommand.h"
 #include "database/mock/MockDatabase.h"
@@ -21,6 +22,7 @@
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockDatabaseProvider.h"
 #include "mock/logic/MockFilterProvider.h"
+#include "mock/logic/MockProgressController.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/database.h"
 #include "unit-test-util/di.h"
@@ -37,6 +39,7 @@ using namespace HomeCompa;
 ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(Settings)            \
 ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(CollectionProvider)  \
 ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(DatabaseProvider)    \
+ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(ProgressController)  \
 ANNOTATION_CONTROLLER_TEST_MOCK_ITEM(FilterProvider)
 
 struct AnnotationControllerTest : testing::Test
@@ -170,6 +173,38 @@ TEST_F(AnnotationControllerTest, DatabaseReadFinishedAfterDestruction)
 		return transaction;
 	});
 	writableTasks.front().task(historyDatabase)(0);
+}
+
+TEST_F(AnnotationControllerTest, ArchiveParserDoesNotKeepTheLogicFactory)
+{
+	auto                logicFactory = di->Resolve<ILogicFactory>();
+	const std::weak_ptr logicFactoryWeak { logicFactory };
+	const auto          parser = logicFactory->CreateArchiveParser();
+	logicFactory.reset();
+
+	DestroyController();
+	EXPECT_TRUE(logicFactoryWeak.expired());
+}
+
+TEST_F(AnnotationControllerTest, DestructionWaitsForTheArchiveTask)
+{
+	std::promise<void> taskStarted;
+	std::promise<void> release;
+	ON_CALL(*m_ProgressController, RegisterObserver).WillByDefault([&taskStarted, released = release.get_future().share()](IProgressController::IObserver*) {
+		taskStarted.set_value();
+		released.wait();
+	});
+
+	controller->SetCurrentBookId(bookId, true);
+	ASSERT_EQ(tasks.size(), 1);
+	RunDatabaseTask(0)(0);
+
+	const std::jthread releaser([&release] {
+		std::this_thread::sleep_for(std::chrono::milliseconds(300));
+		release.set_value();
+	});
+	ASSERT_EQ(taskStarted.get_future().wait_for(std::chrono::seconds(10)), std::future_status::ready);
+	DestroyController();
 }
 
 } // namespace

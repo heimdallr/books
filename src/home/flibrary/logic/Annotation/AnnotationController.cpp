@@ -334,7 +334,10 @@ public:
 		m_filterProvider->RegisterObserver(this);
 	}
 
-	~Impl() override = default;
+	~Impl() override
+	{
+		m_executor.reset();
+	}
 
 public:
 	void SetNavigationMode(const NavigationMode navigationMode) noexcept

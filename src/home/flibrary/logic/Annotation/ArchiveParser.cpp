@@ -663,10 +663,10 @@ private: // IParser
 class ArchiveParser::Impl
 {
 public:
-	explicit Impl(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, std::shared_ptr<const ILogicFactory> logicFactory)
+	explicit Impl(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, const std::shared_ptr<const ILogicFactory>& logicFactory)
 		: m_collectionProvider { std::move(collectionProvider) }
 		, m_progressController { std::move(progressController) }
-		, m_logicFactory { std::move(logicFactory) }
+		, m_logicFactory { logicFactory }
 	{
 	}
 
@@ -736,7 +736,7 @@ private:
 		auto parseProgressItem = m_progressController->Add(100);
 
 		const auto zip = TRY(QString("open %1").arg(folder), [&] {
-			return std::make_unique<Zip>(folder, m_logicFactory->CreateZipProgressCallback(m_progressController));
+			return std::make_unique<Zip>(folder, ILogicFactory::Lock(m_logicFactory)->CreateZipProgressCallback(m_progressController));
 		});
 		if (!zip)
 			return {};
@@ -833,7 +833,7 @@ private:
 		};
 
 		const auto parserCreator = FindSecond(parsers, fileType, &StubParser::Create);
-		const auto parser        = std::invoke(parserCreator, std::ref(subStream ? subStream->GetStream() : stream->GetStream()), m_logicFactory->CreateSettingsStub());
+		const auto parser        = std::invoke(parserCreator, std::ref(subStream ? subStream->GetStream() : stream->GetStream()), ILogicFactory::Lock(m_logicFactory)->CreateSettingsStub());
 		auto       result        = parser->Parse(collection.GetFolder(), book, std::move(parseProgressItem));
 		if (result.covers.empty())
 			std::ranges::transform(images | std::views::as_rvalue, std::back_inserter(result.covers), [](auto&& item) {
@@ -845,11 +845,11 @@ private:
 private:
 	PropagateConstPtr<const ICollectionProvider, std::shared_ptr> m_collectionProvider;
 	std::shared_ptr<IProgressController>                          m_progressController;
-	std::shared_ptr<const ILogicFactory>                          m_logicFactory;
+	std::weak_ptr<const ILogicFactory>                            m_logicFactory;
 };
 
-ArchiveParser::ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, std::shared_ptr<const ILogicFactory> logicFactory)
-	: m_impl(std::move(collectionProvider), std::move(progressController), std::move(logicFactory))
+ArchiveParser::ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, const std::shared_ptr<const ILogicFactory>& logicFactory)
+	: m_impl(std::move(collectionProvider), std::move(progressController), logicFactory)
 {
 	PLOGV << "AnnotationParser created";
 }
