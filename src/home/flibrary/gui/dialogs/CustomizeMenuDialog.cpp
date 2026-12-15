@@ -30,18 +30,19 @@ using namespace HomeCompa;
 
 namespace {
 
-constexpr auto CONTEXT              = "HotkeyDialog";
-constexpr auto REMOVE_HOTKEY        = QT_TRANSLATE_NOOP("HotkeyDialog", "Remove hotkey");
-constexpr auto REMOVE_ICON          = QT_TRANSLATE_NOOP("HotkeyDialog", "Remove icon");
-constexpr auto SELECT_ICON          = QT_TRANSLATE_NOOP("HotkeyDialog", "Select image file");
-constexpr auto SELECT_ICON_FILTER   = QT_TRANSLATE_NOOP("HotkeyDialog", "Image files (*.ico *.png *.bmp *.jpg *.jpeg *.svg);;All files (*.*)");
-constexpr auto SET_ICON             = QT_TRANSLATE_NOOP("HotkeyDialog", "Set icon");
-constexpr auto SET_HOTKEY           = QT_TRANSLATE_NOOP("HotkeyDialog", "Set hotkey");
-constexpr auto TOOLTIP_ALREADY_USED = QT_TRANSLATE_NOOP("HotkeyDialog", "%1 already in use:\n%2");
-constexpr auto TOOLTIP_HIDE         = QT_TRANSLATE_NOOP("HotkeyDialog", "Check to hide \"%1\"");
-constexpr auto TOOLTIP_ITEM_ICON    = QT_TRANSLATE_NOOP("HotkeyDialog", "Icon for %1");
-constexpr auto TOOLTIP_ON_TOOLBAR   = QT_TRANSLATE_NOOP("HotkeyDialog", "Check to add \"%1\" to the toolbar");
-constexpr auto TOOLTIP_SET_HOTKEY   = QT_TRANSLATE_NOOP("HotkeyDialog", "Double-click to set the hotkey for \"%1\"");
+constexpr auto CONTEXT                       = "HotkeyDialog";
+constexpr auto REMOVE_HOTKEY                 = QT_TRANSLATE_NOOP("HotkeyDialog", "Remove hotkey");
+constexpr auto REMOVE_ICON                   = QT_TRANSLATE_NOOP("HotkeyDialog", "Remove icon");
+constexpr auto SELECT_ICON                   = QT_TRANSLATE_NOOP("HotkeyDialog", "Select image file");
+constexpr auto SELECT_ICON_FILTER            = QT_TRANSLATE_NOOP("HotkeyDialog", "Image files (*.ico *.png *.bmp *.jpg *.jpeg *.svg);;All files (*.*)");
+constexpr auto SET_ICON                      = QT_TRANSLATE_NOOP("HotkeyDialog", "Set icon");
+constexpr auto SET_HOTKEY                    = QT_TRANSLATE_NOOP("HotkeyDialog", "Set hotkey");
+constexpr auto TOOLTIP_ALREADY_USED          = QT_TRANSLATE_NOOP("HotkeyDialog", "%1 already in use:\n%2");
+constexpr auto TOOLTIP_HIDE                  = QT_TRANSLATE_NOOP("HotkeyDialog", "Check to hide \"%1\"");
+constexpr auto TOOLTIP_ITEM_ICON             = QT_TRANSLATE_NOOP("HotkeyDialog", "Icon for %1");
+constexpr auto TOOLTIP_ON_TOOLBAR            = QT_TRANSLATE_NOOP("HotkeyDialog", "Check to add \"%1\" to the toolbar");
+constexpr auto TOOLTIP_ON_TOOLBAR_ICON_FIRST = QT_TRANSLATE_NOOP("HotkeyDialog", "To add \"%1\" to the toolbar, set the icon first");
+constexpr auto TOOLTIP_SET_HOTKEY            = QT_TRANSLATE_NOOP("HotkeyDialog", "Double-click to set the hotkey for \"%1\"");
 
 TR_DEF
 
@@ -272,8 +273,9 @@ private:
 				switch (role)
 				{
 					case Qt::ToolTipRole:
-						if (!!(m_menuCustomizer->GetAbilities(key) & IMenuCustomizer::ItemAbility::Hotkey) && m_menuCustomizer->GetIcon(key).isValid())
-							return Tr(TOOLTIP_ON_TOOLBAR).arg(m_source->index(sourceIndex.row(), SettingsItem::Column::Title, sourceIndex.parent()).data().toString());
+						if (!!(m_menuCustomizer->GetAbilities(key) & IMenuCustomizer::ItemAbility::Hotkey))
+							return Tr(m_menuCustomizer->GetIcon(key).isValid() ? TOOLTIP_ON_TOOLBAR : TOOLTIP_ON_TOOLBAR_ICON_FIRST)
+							    .arg(m_source->index(sourceIndex.row(), SettingsItem::Column::Title, sourceIndex.parent()).data().toString());
 						break;
 
 					case Qt::CheckStateRole:
