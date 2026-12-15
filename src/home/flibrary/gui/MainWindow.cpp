@@ -956,7 +956,8 @@ private:
 		const auto userDataOperation = [this](const auto& operation) {
 			auto controller = ILogicFactory::Lock(m_logicFactory)->CreateUserDataController();
 			std::invoke(operation, *controller, [&, controller](const bool ok, const QString& message) mutable {
-				ok ? m_uiFactory->ShowInfo(message) : m_uiFactory->ShowError(message);
+				if (!message.isEmpty())
+					ok ? m_uiFactory->ShowInfo(message) : m_uiFactory->ShowError(message);
 				controller.reset();
 			});
 		};
