@@ -588,13 +588,14 @@ private: // IContextMenuHandler
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
 			   selectedBook = std::make_pair(index.data(Role::Folder).toString(), index.data(Role::FileName)),
 			   books        = std::move(books),
+			   bookHasher   = ILogicFactory::Lock(m_logicFactory)->CreateBookHasher(),
 			   progressItem = std::move(progressItem)](auto&) mutable {
 				  std::set<QString>  ids;
 				  Util::BookHashItem toClipboard;
 				  for (auto&& book : books)
 				  {
 					  ids.emplace(book.front());
-					  auto hash = Util::GetHash(folder, std::move(book.front()), book.back());
+					  auto hash = bookHasher->GetHash(folder, std::move(book.front()), book.back());
 					  PLOGI << hash;
 					  if (hash.folder == selectedBook.first && hash.file == selectedBook.second)
 						  toClipboard = std::move(hash);
@@ -603,7 +604,7 @@ private: // IContextMenuHandler
 					  if (progressItem->IsStopped())
 						  break;
 				  }
-				  auto serialized = Serialize(toClipboard);
+				  auto serialized = bookHasher->Serialize(toClipboard);
 				  return [this, item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
 					  auto* data = new QMimeData;
 					  data->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, serialized);
@@ -619,9 +620,10 @@ private: // IContextMenuHandler
 		auto logicFactory = ILogicFactory::Lock(m_logicFactory);
 		auto books        = logicFactory->GetSelectedBookIds(model, index, indexList, { Role::Folder, Role::FileName });
 		assert(IsOneOf(static_cast<int>(books.size()), 1, 2));
+		auto bookHasher = ILogicFactory::Lock(m_logicFactory)->CreateBookHasher();
 
-		auto getHash = [](const auto& folder, const auto& book) {
-			return Util::GetHash(folder, book.front(), book.back());
+		auto getHash = [bookHasher](const auto& folder, const auto& book) {
+			return bookHasher->GetHash(folder, book.front(), book.back());
 		};
 
 		std::shared_ptr executor    = logicFactory->GetExecutor();
@@ -635,12 +637,13 @@ private: // IContextMenuHandler
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
 			   selectedBook = std::make_pair(index.data(Role::Folder).toString(), index.data(Role::FileName)),
 			   books        = std::move(books),
+			   bookHasher   = std::move(bookHasher),
 			   getHash      = std::move(getHash)](auto&) mutable {
-				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [this] {
+				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [&] {
 					  const auto data = m_uiFactory->CreateClipboard()->GetMimeData();
 					  assert(data && data->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE));
 					  const auto bytes = data->data(Constant::BOOK_HASH_MIME_DATA_TYPE);
-					  return Util::Deserialize(bytes);
+					  return bookHasher->Deserialize(bytes);
 				  }(), rhs = getHash(folder, books.back());
 
 				  const auto updateItem = [](Util::BookHashItem& bookHashItem) {
@@ -659,7 +662,7 @@ private: // IContextMenuHandler
 				  updateItem(lhs);
 				  updateItem(rhs);
 
-				  auto     result = Compare(lhs, rhs).join('\n');
+				  auto     result = bookHasher->Compare(lhs, rhs).join('\n');
 				  std::set ids { books.front().front(), books.front().back() };
 
 				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), result = std::move(result), ids = std::move(ids)](size_t) {

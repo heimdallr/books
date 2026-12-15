@@ -26,6 +26,7 @@
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
 #include "shared/ZipProgressCallback.h"
+#include "util/bookhash/flihash.h"
 #include "util/translit.h"
 
 #include "log.h"
@@ -353,6 +354,11 @@ std::shared_ptr<IFillTemplateConverter> LogicFactory::CreateFillTemplateConverte
 {
 	const auto settings = m_impl->container.resolve<ISettings>();
 	return needStub ? FilledTemplateConverterNone::Create() : CreateFilledTemplateConverter(*settings);
+}
+
+std::shared_ptr<const Util::IBookHasher> LogicFactory::CreateBookHasher() const
+{
+	return m_impl->container.resolve<Util::IBookHasher>();
 }
 
 std::shared_ptr<ISettings> LogicFactory::CreateSettingsStub() const

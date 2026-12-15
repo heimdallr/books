@@ -36,6 +36,7 @@ private: // ILogicFactory
 	[[nodiscard]] std::shared_ptr<ICollectionCleaner>        CreateCollectionCleaner() const override;
 	[[nodiscard]] std::shared_ptr<IOpdsController>           CreateOpdsController() const override;
 	[[nodiscard]] std::shared_ptr<IFillTemplateConverter>    CreateFillTemplateConverter(bool needStub) const override;
+	[[nodiscard]] std::shared_ptr<const Util::IBookHasher>   CreateBookHasher() const override;
 	[[nodiscard]] std::shared_ptr<ISettings>                 CreateSettingsStub() const override;
 	[[nodiscard]] std::shared_ptr<ISettings>                 CreateSettingsDecorator(std::shared_ptr<ISettings> settings, std::unordered_map<QString, QVariant> replacement) const override;
 	[[nodiscard]] std::shared_ptr<Zip::ProgressCallback>     CreateZipProgressCallback(std::shared_ptr<IProgressController> progressController) const override;

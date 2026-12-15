@@ -322,6 +322,11 @@ TEST_F(LogicFactoryTest, CreateFillTemplateConverter)
 	EXPECT_TRUE(!!logicFactory->CreateFillTemplateConverter(true));
 }
 
+TEST_F(LogicFactoryTest, CreateBookHasher)
+{
+	EXPECT_TRUE(!!logicFactory->CreateBookHasher());
+}
+
 struct LogicFactoryCreateFillTemplateConverter
     : LogicFactoryTest
     , testing::WithParamInterface<QString>

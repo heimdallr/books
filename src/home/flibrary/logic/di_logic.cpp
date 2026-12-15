@@ -52,6 +52,7 @@
 #include "shared/UpdateChecker.h"
 #include "userdata/UserDataController.h"
 #include "util/app.h"
+#include "util/bookhash/flihash.h"
 
 #include "LogicFactory.h"
 
@@ -106,6 +107,11 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<ReaderController>().as<IReaderController>().singleInstance();
 	builder.registerType<SearchController>().as<IBookSearchController>().singleInstance();
 
+	builder
+		.registerInstanceFactory([&](Hypodermic::ComponentContext&) {
+			return std::shared_ptr { Util::CreateBookHasher() };
+		})
+		.as<Util::IBookHasher>();
 	builder
 		.registerInstanceFactory([&](Hypodermic::ComponentContext& ctx) {
 			return ctx.resolve<IDatabaseController>();

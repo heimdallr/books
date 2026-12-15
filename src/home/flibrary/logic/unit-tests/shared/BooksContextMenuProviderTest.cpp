@@ -1,4 +1,5 @@
 #include <QEventLoop>
+#include <QMimeData>
 
 #include <mock/util/MockExecutor.h>
 
@@ -6,6 +7,7 @@
 #include <gtest/gtest.h>
 
 #include "interface/constants/ModelRole.h"
+#include "interface/constants/ProductConstant.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IDataItemFactory.h"
@@ -25,6 +27,7 @@
 #include "mock/logic/MockScriptController.h"
 #include "mock/ui/MockClipboard.h"
 #include "mock/ui/MockUiFactory.h"
+#include "mock/util/MockBookHasher.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/book.h"
 #include "unit-test-util/database.h"
@@ -794,6 +797,11 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::HashCalculate>> 
 		EXPECT_CALL(*m_UiFactory, CreateClipboard).WillOnce(testing::Return(m_Clipboard));
 		EXPECT_CALL(*m_Clipboard, SetMimeData);
 
+		auto bookHasher = std::make_shared<testing::StrictMock<Util::Test::MockBookHasher>>();
+		EXPECT_CALL(*bookHasher, GetHash(testing::Matcher<const QString&>(testing::_), testing::_, testing::_)).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2" }));
+		EXPECT_CALL(*bookHasher, Serialize).WillOnce(testing::Return(QByteArray {}));
+		EXPECT_CALL(*m_LogicFactory, CreateBookHasher).WillOnce(testing::Return(std::move(bookHasher)));
+
 		CollectionTest collection;
 		EXPECT_CALL(testing::Const(*m_CollectionProvider), GetActiveCollection()).WillOnce(testing::ReturnRef(collection));
 
@@ -825,29 +833,70 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::HashCompare>> : 
 			EXPECT_TRUE(false);
 			return QVariant {};
 		});
-		EXPECT_CALL(model, setData(testing::_, testing::_, Role::Selected)).WillOnce([this](const QModelIndex&, const QVariant& value, const int role) {
-			EXPECT_EQ(role, Role::Selected);
-			value.value<SelectedRequest>().result->append(model.CreateIndex(0, 0));
-			value.value<SelectedRequest>().result->append(model.CreateIndex(0, 0));
-			return true;
-		});
-
-		auto executor = std::make_unique<testing::StrictMock<Util::Test::MockExecutor>>();
-		EXPECT_CALL(*executor, DoExecute).WillOnce([](Util::IExecutor::Task&& task, int /*priority*/, bool /*displace*/) {
-			Util::IExecutor::ThreadContext ctx;
-			task.task(ctx)(0);
-			return 0;
-		});
-		EXPECT_CALL(*m_LogicFactory, GetExecutor).WillOnce(testing::Return(std::move(executor)));
-
 		CollectionTest collection;
-		EXPECT_CALL(testing::Const(*m_CollectionProvider), GetActiveCollection()).WillOnce(testing::ReturnRef(collection));
+		EXPECT_CALL(testing::Const(*m_CollectionProvider), GetActiveCollection()).Times(2).WillRepeatedly(testing::ReturnRef(collection));
 
-		bool called = false;
-		provider->OnContextMenuTriggered(&model, model.CreateIndex(0, 0), {}, std::move(menuItem), [&](const IDataItem::Ptr& /*item*/, const std::set<QString>& /*ids*/) {
-			called = true;
-		});
-		EXPECT_TRUE(called);
+		{
+			EXPECT_CALL(model, setData(testing::_, testing::_, Role::Selected)).WillOnce([this](const QModelIndex&, const QVariant& value, const int role) {
+				EXPECT_EQ(role, Role::Selected);
+				value.value<SelectedRequest>().result->append(model.CreateIndex(0, 0));
+				value.value<SelectedRequest>().result->append(model.CreateIndex(0, 0));
+				return true;
+			});
+
+			auto executor = std::make_unique<testing::StrictMock<Util::Test::MockExecutor>>();
+			EXPECT_CALL(*executor, DoExecute).WillOnce([](Util::IExecutor::Task&& task, int /*priority*/, bool /*displace*/) {
+				Util::IExecutor::ThreadContext ctx;
+				task.task(ctx)(0);
+				return 0;
+			});
+			EXPECT_CALL(*m_LogicFactory, GetExecutor).WillOnce(testing::Return(std::move(executor)));
+
+			auto bookHasher = std::make_shared<testing::StrictMock<Util::Test::MockBookHasher>>();
+			EXPECT_CALL(*bookHasher, GetHash(testing::Matcher<const QString&>(testing::_), testing::_, testing::_))
+				.Times(2)
+				.WillRepeatedly(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2" }));
+			EXPECT_CALL(*bookHasher, Compare).WillOnce(testing::Return(QStringList {}));
+			EXPECT_CALL(*m_LogicFactory, CreateBookHasher).WillOnce(testing::Return(std::move(bookHasher)));
+
+			bool called = false;
+			provider->OnContextMenuTriggered(&model, model.CreateIndex(0, 0), {}, menuItem, [&](const IDataItem::Ptr& /*item*/, const std::set<QString>& /*ids*/) {
+				called = true;
+			});
+			EXPECT_TRUE(called);
+		}
+		{
+			EXPECT_CALL(model, setData(testing::_, testing::_, Role::Selected)).WillOnce([this](const QModelIndex&, const QVariant& value, const int role) {
+				EXPECT_EQ(role, Role::Selected);
+				value.value<SelectedRequest>().result->append(model.CreateIndex(0, 0));
+				return true;
+			});
+
+			auto executor = std::make_unique<testing::StrictMock<Util::Test::MockExecutor>>();
+			EXPECT_CALL(*executor, DoExecute).WillOnce([](Util::IExecutor::Task&& task, int /*priority*/, bool /*displace*/) {
+				Util::IExecutor::ThreadContext ctx;
+				task.task(ctx)(0);
+				return 0;
+			});
+			EXPECT_CALL(*m_LogicFactory, GetExecutor).WillOnce(testing::Return(std::move(executor)));
+
+			auto bookHasher = std::make_shared<testing::StrictMock<Util::Test::MockBookHasher>>();
+			EXPECT_CALL(*bookHasher, GetHash(testing::Matcher<const QString&>(testing::_), testing::_, testing::_)).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2" }));
+			EXPECT_CALL(*bookHasher, Deserialize).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2", .cover = {.hash = "hash"} }));
+			EXPECT_CALL(*bookHasher, Compare).WillOnce(testing::Return(QStringList {}));
+			EXPECT_CALL(*m_LogicFactory, CreateBookHasher).WillOnce(testing::Return(std::move(bookHasher)));
+
+			EXPECT_CALL(*m_UiFactory, CreateClipboard).WillOnce(testing::Return(m_Clipboard));
+			auto mimeData = std::make_unique<QMimeData>();
+			mimeData->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, QByteArray {});
+			EXPECT_CALL(*m_Clipboard, GetMimeData).WillOnce(testing::Return(mimeData.get()));
+
+			bool called = false;
+			provider->OnContextMenuTriggered(&model, model.CreateIndex(0, 0), {}, std::move(menuItem), [&](const IDataItem::Ptr& /*item*/, const std::set<QString>& /*ids*/) {
+				called = true;
+			});
+			EXPECT_TRUE(called);
+		}
 	}
 };
 

@@ -26,6 +26,7 @@ public:
 	MOCK_METHOD(std::shared_ptr<class ICollectionCleaner>, CreateCollectionCleaner, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IOpdsController>, CreateOpdsController, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<class IFillTemplateConverter>, CreateFillTemplateConverter, (bool needStub), (const, override));
+	MOCK_METHOD(std::shared_ptr<const Util::IBookHasher>, CreateBookHasher, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<ISettings>, CreateSettingsStub, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<ISettings>, CreateSettingsDecorator, (std::shared_ptr<ISettings> settings, QStringMap replacement), (const, override));
 	MOCK_METHOD(std::shared_ptr<Zip::ProgressCallback>, CreateZipProgressCallback, (std::shared_ptr<class IProgressController> progressController), (const, override));

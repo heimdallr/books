@@ -34,6 +34,7 @@ class IDatabase;
 
 namespace HomeCompa::Util {
 
+class IBookHasher;
 class IExecutor;
 
 }
@@ -74,6 +75,7 @@ public:
 	[[nodiscard]] virtual std::shared_ptr<class ICollectionCleaner>        CreateCollectionCleaner() const                                                                                            = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IOpdsController>           CreateOpdsController() const                                                                                               = 0;
 	[[nodiscard]] virtual std::shared_ptr<class IFillTemplateConverter>    CreateFillTemplateConverter(bool needStub = false) const                                                                   = 0;
+	[[nodiscard]] virtual std::shared_ptr<const Util::IBookHasher>         CreateBookHasher() const                                                                                                   = 0;
 	[[nodiscard]] virtual std::shared_ptr<ISettings>                       CreateSettingsStub() const                                                                                                 = 0;
 	[[nodiscard]] virtual std::shared_ptr<ISettings>                       CreateSettingsDecorator(std::shared_ptr<ISettings> settings, std::unordered_map<QString, QVariant> replacement = {}) const = 0;
 	[[nodiscard]] virtual std::shared_ptr<Zip::ProgressCallback>           CreateZipProgressCallback(std::shared_ptr<class IProgressController> progressController) const                             = 0;
