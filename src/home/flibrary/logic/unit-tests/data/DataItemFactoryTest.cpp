@@ -42,6 +42,11 @@ TEST_F(DataItemFactoryTest, Fail)
 	EXPECT_DEBUG_DEATH(dataItemFactory->CreateDataItem(), "");
 }
 
+TEST_F(DataItemFactoryTest, BookItemRemapColumn)
+{
+	EXPECT_EQ(dataItemFactory->BookItemRemapColumn(0), 0);
+}
+
 #define DATA_ITEM(NAME) \
 TEST_F(DataItemFactoryTest, NAME) { if constexpr (!std::is_same_v<NAME, DataItem>) {Check(&IDataItemFactory::Create##NAME);} }
 DATA_ITEMS_X_MACRO
