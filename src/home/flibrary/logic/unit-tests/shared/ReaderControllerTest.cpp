@@ -122,10 +122,12 @@ TEST_F(ReaderControllerTest, ReadRandomBookNoBooks)
 TEST_F(ReaderControllerTest, ReadRandomBook)
 {
 	PrepareReadTest();
-	EXPECT_CALL(*m_DatabaseProvider, Execute).WillOnce([this](auto&& task, int) {
-		task.task (*database)(0);
-		return 0;
-	}).RetiresOnSaturation();
+	EXPECT_CALL(*m_DatabaseProvider, Execute)
+		.WillOnce([this](auto&& task, int) {
+			task.task (*database)(0);
+			return 0;
+		})
+		.RetiresOnSaturation();
 	EXPECT_CALL(*m_UiFactory, GetKeyboardModifiers).WillOnce(testing::Return(Qt::NoModifier));
 	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFolder" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
 	EXPECT_CALL(*m_LogicFactory, CreateTemporaryDir(true)).WillOnce(testing::Return(temporaryDir));
@@ -360,6 +362,27 @@ TEST_F(ReaderControllerTest, ReaderExtRegisteredNoDefaultCancel)
 	EXPECT_NO_THROW(readerController->Read(collectionContent.bookId));
 }
 
+TEST_F(ReaderControllerTest, ReaderExtNotRegistered)
+{
+	PrepareReadTest();
+	EXPECT_CALL(*m_UiFactory, GetKeyboardModifiers).WillOnce(testing::Return(Qt::ShiftModifier));
+	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFolder" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
+	EXPECT_CALL(*m_LogicFactory, CreateTemporaryDir(true)).WillOnce(testing::Return(temporaryDir));
+	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFileNameTemplate" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
+	EXPECT_CALL(*m_FileSystemController, Read).WillOnce(testing::Return(QByteArray {}));
+	EXPECT_CALL(*m_FileSystemController, Write).WillOnce(testing::Return(5));
+	EXPECT_CALL(*m_Settings, Remove(QString { "Reader/fb2" }));
+	EXPECT_CALL(*m_Settings, Get(QString { "Reader/fb2" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
+	EXPECT_CALL(*m_PlatformUtilProvider, IsRegisteredExtension).WillOnce(testing::Return(false));
+	EXPECT_CALL(*m_UiFactory, GetOpenFileName).WillOnce(testing::Return(QString { "reader_application" }));
+	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/RelativePaths" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant { false }));
+	EXPECT_CALL(*m_Settings, Set(QString { "Reader/fb2" }, testing::_, true)).WillOnce(testing::Return(true));
+	EXPECT_CALL(*m_FileSystemController, Exists).WillOnce(testing::Return(false));
+	EXPECT_CALL(*m_UiFactory, ShowQuestion).WillOnce(testing::Return(QMessageBox::No));
+
+	EXPECT_NO_THROW(readerController->Read(collectionContent.bookId));
+}
+
 TEST_F(ReaderControllerTest, ReaderZipEmptyDiscard)
 {
 	PrepareReadTest("zip", true);
@@ -373,13 +396,8 @@ TEST_F(ReaderControllerTest, ReaderZipEmptyDiscard)
 	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFolder" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant { "folder" }));
 	EXPECT_CALL(*m_LogicFactory, CreateTemporaryDir(QString { "folder" })).WillOnce(testing::Return(temporaryDir));
 
-	//	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFileNameTemplate" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {}));
-	//  EXPECT_CALL(*m_FileSystemController, Read).WillOnce(testing::Return(QByteArray { "12345" }));
 	EXPECT_CALL(*temporaryDir, path).WillOnce(testing::Return("tempPath"));
 	EXPECT_CALL(*m_UiFactory, GetOpenFileName).WillOnce(testing::Return(QString {}));
-	//	EXPECT_CALL(*m_Settings, Get(QString { "Reader/fb2" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant { "reader_app_executable" }));
-	//	EXPECT_CALL(*m_FileSystemController, Exists).WillOnce(testing::Return(false));
-	//	EXPECT_CALL(*m_UiFactory, ShowQuestion).WillOnce(testing::Return(QMessageBox::Cancel));
 
 	EXPECT_NO_THROW(readerController->Read(collectionContent.bookId));
 }
@@ -437,7 +455,7 @@ TEST_F(ReaderControllerTest, ReaderZipFb2Docx)
 {
 	PrepareReadTest("zip");
 
-	auto    subZip = std::make_unique<testing::StrictMock<MockZip>>();
+	auto subZip = std::make_unique<testing::StrictMock<MockZip>>();
 	EXPECT_CALL(*subZip, GetFileNameList).WillOnce(testing::Return(QStringList { "file.fb2", "file.docx" }));
 	QBuffer buffer;
 
@@ -451,7 +469,6 @@ TEST_F(ReaderControllerTest, ReaderZipFb2Docx)
 	EXPECT_CALL(*m_LogicFactory, CreateSettingsStub).WillOnce(testing::Return(m_Settings)).RetiresOnSaturation();
 	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/Encoding/read" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant {})).RetiresOnSaturation();
 	EXPECT_CALL(*m_ImageRestorer, PrepareToExport).WillOnce(testing::Return(QByteArray { "12345" })).RetiresOnSaturation();
-
 
 	EXPECT_CALL(*m_UiFactory, GetKeyboardModifiers).WillOnce(testing::Return(Qt::NoModifier));
 	EXPECT_CALL(*m_Settings, Get(QString { "Preferences/Export/readFolder" }, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QVariant { "folder" }));
