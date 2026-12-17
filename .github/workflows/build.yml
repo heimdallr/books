@@ -546,7 +546,6 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew install p7zip librsvg
           python -m pip install \
             "aqtinstall==${AQT_VERSION}" \
             "conan==${CONAN_VERSION}"
