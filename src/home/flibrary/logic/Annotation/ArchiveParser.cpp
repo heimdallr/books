@@ -570,16 +570,17 @@ class CommonParser final : public IParser
 {
 public:
 	template <FileType T>
-	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer>)
+	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer> imageRestorer)
 	{
-		return std::make_unique<CommonParser>(GetParser<T>(), ioDevice, std::move(settings));
+		return std::make_unique<CommonParser>(GetParser<T>(), ioDevice, std::move(settings), std::move(imageRestorer));
 	}
 
 public:
-	CommonParser(const ParseImpl parser, QIODevice& ioDevice, std::shared_ptr<const ISettings> settings)
+	CommonParser(const ParseImpl parser, QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer> imageRestorer)
 		: m_parser { parser }
 		, m_ioDevice { ioDevice }
 		, m_settings { std::move(settings) }
+		, m_imageRestorer { std::move(imageRestorer) }
 	{
 	}
 
