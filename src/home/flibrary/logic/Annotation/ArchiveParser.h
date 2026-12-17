@@ -10,6 +10,7 @@
 #include "interface/logic/IProgressController.h"
 
 #include "data/DataItem.h"
+#include "util/ImageRestore.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -46,7 +47,12 @@ public:
 	};
 
 public:
-	ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, const std::shared_ptr<const ILogicFactory>& logicFactory);
+	ArchiveParser(
+		std::shared_ptr<ICollectionProvider>        collectionProvider,
+		std::shared_ptr<IProgressController>        progressController,
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
+		const std::shared_ptr<const ILogicFactory>& logicFactory
+	);
 	~ArchiveParser();
 
 public:

@@ -12,6 +12,8 @@
 #include "interface/logic/IProgressController.h"
 #include "interface/logic/IScriptController.h"
 
+#include "util/ImageRestore.h"
+
 namespace HomeCompa::Flibrary {
 
 struct SetForIdsArg;
@@ -29,6 +31,7 @@ signals:
 
 public:
 	BooksExtractor(
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 		std::shared_ptr<const ISettings>            settings,
 		std::shared_ptr<ICollectionController>      collectionController,
 		std::shared_ptr<IMainProgressController>    progressController,

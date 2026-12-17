@@ -83,6 +83,7 @@ public:
 	[[nodiscard]] virtual std::shared_ptr<ITemporaryDir>                   CreateTemporaryDir(const QString& path) const                                                                              = 0;
 	[[nodiscard]] virtual Util::ExtractedBooks                             GetExtractedBooks(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList = {}) const     = 0;
 	[[nodiscard]] virtual Util::ExtractedBook                              GetCurrentExtractedBook() const                                                                                            = 0;
+	virtual bool StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent = nullptr) const                                           = 0;
 
 	virtual void FindBook(NavigationMode navigationMode, const QString& navigationId = {}, long long bookId = -1) const = 0;
 

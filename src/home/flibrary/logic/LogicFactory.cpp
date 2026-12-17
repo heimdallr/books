@@ -1,5 +1,6 @@
 #include "LogicFactory.h"
 
+#include <QProcess>
 #include <QTemporaryDir>
 
 #include "fnd/FindPair.h"
@@ -37,6 +38,28 @@ using namespace HomeCompa;
 using namespace Flibrary;
 
 namespace {
+
+class ReaderProcess final : QProcess
+{
+public:
+	ReaderProcess(const QString& process, const QString& fileName, std::shared_ptr<ILogicFactory::ITemporaryDir> temporaryDir, QObject* parent = nullptr)
+		: QProcess(parent)
+		, m_temporaryDir(std::move(temporaryDir))
+	{
+		start(process, { fileName });
+		m_isStarted = waitForStarted();
+		connect(this, qOverload<int, ExitStatus>(&QProcess::finished), this, &QObject::deleteLater);
+	}
+
+	bool IsStarted() const noexcept
+	{
+		return m_isStarted;
+	}
+
+private:
+	std::shared_ptr<ILogicFactory::ITemporaryDir> m_temporaryDir;
+	bool                                          m_isStarted { false };
+};
 
 class QTemporaryDirWrapper final : public ILogicFactory::ITemporaryDir
 {
@@ -468,4 +491,10 @@ std::shared_ptr<IProgressController> LogicFactory::GetProgressController() const
 	auto result = std::move(m_impl->progressController);
 	m_impl->progressControllerGuard.unlock();
 	return result;
+}
+
+bool LogicFactory::StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent) const
+{
+	const auto* reader = new ReaderProcess(process, fileName, std::move(temporaryDir), parent);
+	return reader->IsStarted();
 }

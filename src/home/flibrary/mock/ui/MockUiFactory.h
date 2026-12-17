@@ -34,6 +34,7 @@ public: // Util::IUiFactory
 	MOCK_METHOD(QString, GetOpenFileName, (const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options), (const, override));
 	MOCK_METHOD(QString, GetSaveFileName, (const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options), (const, override));
 	MOCK_METHOD(QString, GetExistingDirectory, (const QString& key, const QString& title, const QString& dir, const QFileDialog::Options& options), (const, override));
+	MOCK_METHOD(Qt::KeyboardModifiers, GetKeyboardModifiers, (), (const, override));
 
 public: // IUiFactory
 	MOCK_METHOD(std::shared_ptr<TreeView>, CreateTreeViewWidget, (ItemType type), (const, override));

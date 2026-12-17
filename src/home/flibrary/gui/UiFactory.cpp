@@ -914,6 +914,11 @@ std::optional<QColor> UiFactory::GetColor(const QString& title, const QColor& co
 	return m_impl->container.resolve<Util::IUiFactory>()->GetColor(title, color, options);
 }
 
+Qt::KeyboardModifiers UiFactory::GetKeyboardModifiers() const
+{
+	return m_impl->container.resolve<Util::IUiFactory>()->GetKeyboardModifiers();
+}
+
 QStringList UiFactory::GetOpenFileNames(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const
 {
 	return m_impl->container.resolve<Util::IUiFactory>()->GetOpenFileNames(key, title, filter, dir, options);

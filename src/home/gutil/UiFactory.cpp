@@ -213,4 +213,9 @@ QString UiFactory::GetExistingDirectory(const QString& key, const QString& title
 	});
 }
 
+Qt::KeyboardModifiers UiFactory::GetKeyboardModifiers() const
+{
+	return QGuiApplication::keyboardModifiers();
+}
+
 } // namespace HomeCompa::Util

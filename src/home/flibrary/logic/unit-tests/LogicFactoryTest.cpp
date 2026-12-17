@@ -1,5 +1,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <mock/logic/MockLogicFactory.h>
 
 #include "database/interface/IDatabase.h"
 
@@ -669,6 +670,12 @@ TEST_F(LogicFactoryTest, FindBook3)
 			return true;
 		});
 	EXPECT_NO_THROW(logicFactory->FindBook(NavigationMode::Groups, "Favorites", 42));
+}
+
+TEST_F(LogicFactoryTest, StartReader)
+{
+	QObject obj;
+	EXPECT_FALSE(logicFactory->StartReader("fakeProcessName", "fakeFileName", std::make_shared<testing::NiceMock<MockTemporaryDir>>(), &obj));
 }
 
 } // namespace LogicFactoryTest

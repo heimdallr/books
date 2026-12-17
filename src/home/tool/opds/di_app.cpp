@@ -101,6 +101,11 @@ class UiFactory final : public Flibrary::IUiFactory
 		return {};
 	}
 
+	Qt::KeyboardModifiers GetKeyboardModifiers() const override
+	{
+		return {};
+	}
+
 private: // IUiFactory
 	std::shared_ptr<Flibrary::TreeView> CreateTreeViewWidget(Flibrary::ItemType) const override
 	{

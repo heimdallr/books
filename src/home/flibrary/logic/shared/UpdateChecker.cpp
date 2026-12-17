@@ -16,7 +16,6 @@
 #include "network/rest/api/github/Release.h"
 #include "network/rest/api/github/Requester.h"
 #include "network/rest/connection/ConnectionFactory.h"
-#include "platform/PlatformUtil.h"
 #include "util/IExecutor.h"
 #include "util/app.h"
 
@@ -96,12 +95,14 @@ class UpdateChecker::Impl final : public IClient
 {
 public:
 	Impl(
-		const std::shared_ptr<const ILogicFactory>& logicFactory,
-		std::shared_ptr<const Util::IUiFactory>     uiFactory,
-		std::shared_ptr<ISettings>                  settings,
-		std::shared_ptr<IProgressController>        progressController
+		const std::shared_ptr<const ILogicFactory>&            logicFactory,
+		std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider,
+		std::shared_ptr<const Util::IUiFactory>                uiFactory,
+		std::shared_ptr<ISettings>                             settings,
+		std::shared_ptr<IProgressController>                   progressController
 	)
 		: m_logicFactory { logicFactory }
+		, m_platformUtilProvider { std::move(platformUtilProvider) }
 		, m_uiFactory { std::move(uiFactory) }
 		, m_settings { std::move(settings) }
 		, m_progressController { std::move(progressController) }
@@ -277,8 +278,8 @@ private:
 	void Download(const bool silent = false)
 	{
 		const auto installer = Util::GetInstallerDescription();
-		const auto it        = std::ranges::find_if(m_release.assets, [=](const Asset& asset) {
-			if (asset.browser_download_url.isEmpty() || !asset.name.startsWith(PRODUCT_ID, Qt::CaseInsensitive) || !asset.name.contains(Platform::GetPlatformName()))
+		const auto it        = std::ranges::find_if(m_release.assets, [this, installer](const Asset& asset) {
+			if (asset.browser_download_url.isEmpty() || !asset.name.startsWith(PRODUCT_ID, Qt::CaseInsensitive) || !asset.name.contains(m_platformUtilProvider->GetPlatformName()))
 				return false;
 
 			const auto ext = QFileInfo(asset.name).suffix();
@@ -361,6 +362,7 @@ private:
 
 private:
 	std::weak_ptr<const ILogicFactory>                      m_logicFactory;
+	std::shared_ptr<const Platform::IPlatformUtilProvider>  m_platformUtilProvider;
 	std::shared_ptr<const Util::IUiFactory>                 m_uiFactory;
 	PropagateConstPtr<ISettings, std::shared_ptr>           m_settings;
 	PropagateConstPtr<IProgressController, std::shared_ptr> m_progressController;
@@ -371,12 +373,13 @@ private:
 };
 
 UpdateChecker::UpdateChecker(
-	const std::shared_ptr<const ILogicFactory>& logicFactory,
-	std::shared_ptr<const Util::IUiFactory>     uiFactory,
-	std::shared_ptr<ISettings>                  settings,
-	std::shared_ptr<IMainProgressController>    progressController
+	const std::shared_ptr<const ILogicFactory>&            logicFactory,
+	std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider,
+	std::shared_ptr<const Util::IUiFactory>                uiFactory,
+	std::shared_ptr<ISettings>                             settings,
+	std::shared_ptr<IMainProgressController>               progressController
 )
-	: m_impl(std::make_shared<Impl>(logicFactory, std::move(uiFactory), std::move(settings), std::move(progressController)))
+	: m_impl(std::make_shared<Impl>(logicFactory, std::move(platformUtilProvider), std::move(uiFactory), std::move(settings), std::move(progressController)))
 {
 	PLOGV << "UpdateChecker created";
 }

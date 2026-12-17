@@ -9,7 +9,6 @@
 #include "interface/localization.h"
 #include "interface/ui/IClipboard.h"
 
-#include "platform/PlatformUtil.h"
 #include "util/hash.h"
 #include "utilgui/GeometryRestorable.h"
 
@@ -42,7 +41,13 @@ struct OpdsDialog::Impl final
 	PropagateConstPtr<ISettings, std::shared_ptr>       settings;
 	PropagateConstPtr<IOpdsController, std::shared_ptr> opdsController;
 
-	Impl(QDialog& self, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, std::shared_ptr<IOpdsController> opdsController)
+	Impl(
+		QDialog&                               self,
+		const Platform::IPlatformUtilProvider& platformUtilProvider,
+		std::shared_ptr<const IUiFactory>      uiFactory,
+		std::shared_ptr<ISettings>             settings,
+		std::shared_ptr<IOpdsController>       opdsController
+	)
 		: GeometryRestorable(*this, settings, CONTEXT)
 		, GeometryRestorableObserver(self)
 		, self { self }
@@ -53,7 +58,7 @@ struct OpdsDialog::Impl final
 		ui.setupUi(&self);
 		this->opdsController->RegisterObserver(this);
 
-		const auto addToStartupEnabled = Platform::GetPlatformType() == Platform::PlatformType::Windows;
+		const auto addToStartupEnabled = platformUtilProvider.GetPlatformType() == Platform::PlatformType::Windows;
 		ui.checkBoxAddToStartup->setVisible(addToStartupEnabled);
 		ui.labelAddToStartup->setVisible(addToStartupEnabled);
 
@@ -223,14 +228,15 @@ private:
 };
 
 OpdsDialog::OpdsDialog(
-	const std::shared_ptr<const IParentWidgetProvider>& parentWidgetProvider,
-	std::shared_ptr<const IUiFactory>                   uiFactory,
-	std::shared_ptr<ISettings>                          settings,
-	std::shared_ptr<IOpdsController>                    opdsController,
-	QWidget*                                            parent
+	const std::shared_ptr<const IParentWidgetProvider>&           parentWidgetProvider,
+	const std::shared_ptr<const Platform::IPlatformUtilProvider>& platformUtilProvider,
+	std::shared_ptr<const IUiFactory>                             uiFactory,
+	std::shared_ptr<ISettings>                                    settings,
+	std::shared_ptr<IOpdsController>                              opdsController,
+	QWidget*                                                      parent
 )
 	: QDialog(parent ? parent : parentWidgetProvider->GetWidget())
-	, m_impl(*this, std::move(uiFactory), std::move(settings), std::move(opdsController))
+	, m_impl(*this, *platformUtilProvider, std::move(uiFactory), std::move(settings), std::move(opdsController))
 {
 }
 

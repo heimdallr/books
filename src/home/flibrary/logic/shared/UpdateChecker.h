@@ -10,6 +10,7 @@
 #include "interface/logic/IUpdateChecker.h"
 
 #include "gutil/interface/IUiFactory.h"
+#include "platform/PlatformUtil.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -19,10 +20,11 @@ class UpdateChecker final : public IUpdateChecker
 
 public:
 	UpdateChecker(
-		const std::shared_ptr<const ILogicFactory>& logicFactory,
-		std::shared_ptr<const Util::IUiFactory>     uiFactory,
-		std::shared_ptr<ISettings>                  settings,
-		std::shared_ptr<IMainProgressController>    progressController
+		const std::shared_ptr<const ILogicFactory>&            logicFactory,
+		std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider,
+		std::shared_ptr<const Util::IUiFactory>                uiFactory,
+		std::shared_ptr<ISettings>                             settings,
+		std::shared_ptr<IMainProgressController>               progressController
 	);
 	~UpdateChecker() override;
 

@@ -3,11 +3,7 @@
 #include <random>
 #include <ranges>
 
-#include <QDesktopServices>
 #include <QFileInfo>
-#include <QGuiApplication>
-#include <QProcess>
-#include <QTemporaryDir>
 
 #include "fnd/ScopedCall.h"
 #include "fnd/StrUtil.h"
@@ -24,8 +20,6 @@
 #include "interface/localization.h"
 
 #include "platform/FileUtil.h"
-#include "platform/PlatformUtil.h"
-#include "util/IExecutor.h"
 #include "util/ImageRestore.h"
 #include "util/ObjectsConnector.h"
 #include "util/files.h"
@@ -58,56 +52,49 @@ constexpr auto AUTO_RATE             = "Preferences/Export/AutoRateOnRead";
 
 TR_DEF
 
-class ReaderProcess final : QProcess
-{
-public:
-	ReaderProcess(const QString& process, const QString& fileName, std::shared_ptr<ILogicFactory::ITemporaryDir> temporaryDir, QObject* parent = nullptr)
-		: QProcess(parent)
-		, m_temporaryDir(std::move(temporaryDir))
-	{
-		start(process, { fileName });
-		m_isStarted = waitForStarted();
-		connect(this, qOverload<int, ExitStatus>(&QProcess::finished), this, &QObject::deleteLater);
-	}
-
-	bool IsStarted() const noexcept
-	{
-		return m_isStarted;
-	}
-
-private:
-	std::shared_ptr<ILogicFactory::ITemporaryDir> m_temporaryDir;
-	bool                                          m_isStarted { false };
-};
-
 } // namespace
 
 struct ReaderController::Impl
 {
-	const ReaderController&                                   self;
-	std::weak_ptr<const ILogicFactory>                        logicFactory;
-	std::shared_ptr<ISettings>                                settings;
-	PropagateConstPtr<ICollectionController, std::shared_ptr> collectionController;
-	PropagateConstPtr<IUiFactory, std::shared_ptr>            uiFactory;
-	std::shared_ptr<const IDatabaseProvider>                  databaseProvider;
+	const ReaderController&                                self;
+	std::weak_ptr<const ILogicFactory>                     logicFactory;
+	std::shared_ptr<ISettings>                             settings;
+	std::shared_ptr<const Util::IImageRestorer>            imageRestorer;
+	std::shared_ptr<const ICollectionProvider>             collectionProvider;
+	std::shared_ptr<const IUiFactory>                      uiFactory;
+	std::shared_ptr<const IDatabaseProvider>               databaseProvider;
+	std::shared_ptr<const IDesktopServices>                desktopServices;
+	std::shared_ptr<const IZipFactory>                     zipFactory;
+	std::shared_ptr<const IFileSystemController>           fileSystemController;
+	std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider;
 
 	mutable std::random_device rd {};
 	mutable std::mt19937       mt { rd() };
 
 	Impl(
-		const ReaderController&                     self,
-		const std::shared_ptr<const ILogicFactory>& logicFactory,
-		std::shared_ptr<ISettings>                  settings,
-		std::shared_ptr<ICollectionController>      collectionController,
-		std::shared_ptr<IUiFactory>                 uiFactory,
-		std::shared_ptr<const IDatabaseProvider>    databaseProvider
+		const ReaderController&                                self,
+		const std::shared_ptr<const ILogicFactory>&            logicFactory,
+		std::shared_ptr<ISettings>                             settings,
+		std::shared_ptr<const Util::IImageRestorer>            imageRestorer,
+		std::shared_ptr<const ICollectionProvider>             collectionProvider,
+		std::shared_ptr<const IUiFactory>                      uiFactory,
+		std::shared_ptr<const IDatabaseProvider>               databaseProvider,
+		std::shared_ptr<const IDesktopServices>                desktopServices,
+		std::shared_ptr<const IZipFactory>                     zipFactory,
+		std::shared_ptr<const IFileSystemController>           fileSystemController,
+		std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider
 	)
 		: self { self }
 		, logicFactory { logicFactory }
 		, settings { std::move(settings) }
-		, collectionController { std::move(collectionController) }
+		, imageRestorer { std::move(imageRestorer) }
+		, collectionProvider { std::move(collectionProvider) }
 		, uiFactory { std::move(uiFactory) }
 		, databaseProvider { std::move(databaseProvider) }
+		, desktopServices { std::move(desktopServices) }
+		, zipFactory { std::move(zipFactory) }
+		, fileSystemController { std::move(fileSystemController) }
+		, platformUtilProvider { std::move(platformUtilProvider) }
 	{
 	}
 
@@ -171,7 +158,7 @@ struct ReaderController::Impl
 
 		if (reader.isEmpty())
 		{
-			if (Platform::IsRegisteredExtension(ext))
+			if (platformUtilProvider->IsRegisteredExtension(ext))
 				switch (uiFactory->ShowQuestion(Tr(USE_DEFAULT), QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes)) // NOLINT(clang-diagnostic-switch-enum)
 				{
 					case QMessageBox::Yes:
@@ -194,7 +181,7 @@ struct ReaderController::Impl
 
 		if (reader == DEFAULT)
 		{
-			if (QDesktopServices::openUrl(QUrl::fromLocalFile(fileName)))
+			if (desktopServices->OpenUrl(QUrl::fromLocalFile(fileName)))
 				return true;
 
 			settings->Remove(key);
@@ -207,19 +194,18 @@ struct ReaderController::Impl
 		}
 
 		reader = Util::ToAbsolutePath(reader);
-		while (!QFile::exists(reader))
+		while (!fileSystemController->Exists(reader))
 		{
 			if (uiFactory->ShowQuestion(Tr(CANNOT_START_READER).arg(QFileInfo(reader).fileName()), QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::Yes) != QMessageBox::Yes)
 				return false;
 
 			getReader();
 			if (reader.isEmpty())
-				return true;
+				return false;
 		}
 
 		assert(!reader.isEmpty());
-		const auto* readerProcess = new ReaderProcess(reader, fileName, std::move(temporaryDir), uiFactory->GetParentObject());
-		return readerProcess->IsStarted();
+		return ILogicFactory::Lock(logicFactory)->StartReader(reader, fileName, std::move(temporaryDir), uiFactory->GetParentObject());
 	}
 
 	QString GenerateFileName(const QString& fileName, const bool useFileNameTemplate) const
@@ -244,18 +230,13 @@ struct ReaderController::Impl
 	{
 		auto fileNameDst = temporaryDir.filePath(Platform::RemoveIllegalPathCharacters(GenerateFileName(fileName, useFileNameTemplate)));
 
-		const auto dir = QFileInfo(fileNameDst).dir();
-		if (!dir.exists() && !dir.mkpath("."))
-			throw std::runtime_error(std::format("Cannot create {}", dir.dirName()));
-
 		const auto settingsStub = ILogicFactory::Lock(logicFactory)->CreateSettingsStub();
 
-		const auto bytes = Util::PrepareToExport(stream, archive, fileName, *settingsStub, settings->Get(EXPORT_ENCODING_KEY, QString {}));
-		if (QFile file(fileNameDst); file.exists() && file.open(QIODevice::ReadOnly) && file.readAll() == bytes)
+		const auto bytes = imageRestorer->PrepareToExport(stream, archive, fileName, *settingsStub, settings->Get(EXPORT_ENCODING_KEY, QString {}));
+		if (fileSystemController->Read(fileNameDst) == bytes)
 			return fileNameDst;
 
-		if (QFile file(fileNameDst); file.open(QIODevice::WriteOnly))
-			file.write(bytes);
+		std::ignore = fileSystemController->Write(fileNameDst, bytes);
 
 		return fileNameDst;
 	}
@@ -264,38 +245,36 @@ struct ReaderController::Impl
 	{
 		try
 		{
-			const Zip  zip(archive);
-			const auto stream = zip.Read(fileName);
+			const auto zip    = zipFactory->ReadFile(archive);
+			const auto stream = zip->Read(fileName);
 
-			if (!fileName.endsWith(".epub", Qt::CaseInsensitive) && Zip::IsArchive(Platform::RemoveIllegalPathCharacters(fileName)))
+			if (fileName.endsWith(".epub", Qt::CaseInsensitive) || !Zip::IsArchive(Platform::RemoveIllegalPathCharacters(fileName)))
 			{
-				const Zip   subZip(stream->GetStream());
-				auto        fileList = subZip.GetFileNameList();
-				QStringList filesWithReader;
-				std::ranges::transform(fileList, fileList.begin(), [&](const auto& archiveFileName) {
-					if (auto ext = QFileInfo(archiveFileName).suffix(); !ext.isEmpty())
-					{
-						auto key = QString(READER_KEY).arg(ext);
-						if (auto reader = settings->Get(key).toString(); !reader.isEmpty())
-							filesWithReader << archiveFileName;
-					}
-
-					const auto subStream = subZip.Read(archiveFileName);
-					return Write(temporaryDir, subStream->GetStream(), archive, archiveFileName, fileList.size() == 1);
-				});
-
-				if (fileList.size() == 1)
-					fileName = temporaryDir.filePath(fileList.front());
-				else if (filesWithReader.size() == 1)
-					fileName = temporaryDir.filePath(filesWithReader.front());
-				else
-					fileName.clear();
+				fileName = Write(temporaryDir, stream->GetStream(), archive, fileName, true);
+				return {};
 			}
+
+			const auto subZip = zipFactory->ReadStream(stream->GetStream());
+			auto        fileList = subZip->GetFileNameList();
+			QStringList filesWithReader;
+			std::ranges::transform(fileList, fileList.begin(), [&](const auto& archiveFileName) {
+				if (auto ext = QFileInfo(archiveFileName).suffix(); !ext.isEmpty())
+				{
+					auto key = QString(READER_KEY).arg(ext);
+					if (auto reader = settings->Get(key).toString(); !reader.isEmpty())
+						filesWithReader << archiveFileName;
+				}
+
+				const auto subStream = subZip->Read(archiveFileName);
+				return Write(temporaryDir, subStream->GetStream(), archive, archiveFileName, fileList.size() == 1);
+			});
+
+			if (fileList.size() == 1)
+				fileName = temporaryDir.filePath(fileList.front());
+			else if (filesWithReader.size() == 1)
+				fileName = temporaryDir.filePath(filesWithReader.front());
 			else
-			{
-				auto nameTemplate = settings->Get(FILENAME_TEMPLATE_KEY, fileName);
-				fileName          = Write(temporaryDir, stream->GetStream(), archive, fileName, true);
-			}
+				fileName.clear();
 		}
 		catch (const std::exception& ex)
 		{
@@ -307,13 +286,30 @@ struct ReaderController::Impl
 };
 
 ReaderController::ReaderController(
-	const std::shared_ptr<const ILogicFactory>& logicFactory,
-	std::shared_ptr<ISettings>                  settings,
-	std::shared_ptr<ICollectionController>      collectionController,
-	std::shared_ptr<IUiFactory>                 uiFactory,
-	std::shared_ptr<const IDatabaseProvider>    databaseProvider
+	const std::shared_ptr<const ILogicFactory>&            logicFactory,
+	std::shared_ptr<ISettings>                             settings,
+	std::shared_ptr<const Util::IImageRestorer>            imageRestorer,
+	std::shared_ptr<const ICollectionProvider>             collectionProvider,
+	std::shared_ptr<const IUiFactory>                      uiFactory,
+	std::shared_ptr<const IDatabaseProvider>               databaseProvider,
+	std::shared_ptr<const IDesktopServices>                desktopServices,
+	std::shared_ptr<const IZipFactory>                     zipFactory,
+	std::shared_ptr<const IFileSystemController>           fileSystemController,
+	std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider
 )
-	: m_impl(*this, logicFactory, std::move(settings), std::move(collectionController), std::move(uiFactory), std::move(databaseProvider))
+	: m_impl(
+		  *this,
+		  logicFactory,
+		  std::move(settings),
+		  std::move(imageRestorer),
+		  std::move(collectionProvider),
+		  std::move(uiFactory),
+		  std::move(databaseProvider),
+		  std::move(desktopServices),
+		  std::move(zipFactory),
+		  std::move(fileSystemController),
+		  std::move(platformUtilProvider)
+	  )
 {
 	Util::ObjectsConnector::registerEmitter(ObjectConnectorID::SET_BOOKS_COLUMN_VALUE, this, SIGNAL(SetUserRate(const SetForIdsArg&)), true);
 	PLOGV << "ReaderController created";
@@ -326,33 +322,28 @@ ReaderController::~ReaderController()
 
 void ReaderController::Read(long long id) const
 {
-	std::shared_ptr executor = ILogicFactory::Lock(m_impl->logicFactory)->GetExecutor();
+	const auto removeCurrentReader = !!(m_impl->uiFactory->GetKeyboardModifiers() & (Qt::ShiftModifier | Qt::AltModifier | Qt::ControlModifier));
 
-	const auto removeCurrentReader = (QGuiApplication::keyboardModifiers() & (Qt::ShiftModifier | Qt::AltModifier | Qt::ControlModifier));
+	m_impl->databaseProvider->Execute({ "Get archive and file names", [this, id, removeCurrentReader](DB::IDatabase& db) mutable {
+										   auto [folderName, fileName] = [&] {
+											   const auto query = db.CreateQuery("select f.FolderTitle, b.FileName||b.Ext from Books b join Folders f on f.FolderID = b.FolderID where b.BookID = ?");
+											   query->Execute(id);
+											   assert(!query->Eof());
+											   return query->Get<QString, QString>();
+										   }();
 
-	m_impl->databaseProvider->Execute(
-		{ "Get archive and file names", [this, id, executor = std::move(executor), removeCurrentReader](DB::IDatabase& db) mutable {
-			 auto [folderName, fileName] = [&] {
-				 const auto query = db.CreateQuery("select f.FolderTitle, b.FileName||b.Ext from Books b join Folders f on f.FolderID = b.FolderID where b.BookID = ?");
-				 query->Execute(id);
-				 assert(!query->Eof());
-				 return query->Get<QString, QString>();
-			 }();
-
-			 auto archive      = QString("%1/%2").arg(m_impl->collectionController->GetActiveCollection().GetFolder(), folderName);
-			 auto temporaryDir = [this] {
-				 const auto logicFactory = ILogicFactory::Lock(m_impl->logicFactory);
-				 if (const auto folder = m_impl->settings->Get(DEFAULT_FOLDER_KEY); folder.isValid())
-					 return logicFactory->CreateTemporaryDir(folder.toString());
-				 return logicFactory->CreateTemporaryDir(true);
-			 }();
-			 auto error = m_impl->Extract(*temporaryDir, archive, fileName);
-			 return [this, id, executor = std::move(executor), fileName = std::move(fileName), temporaryDir = std::move(temporaryDir), removeCurrentReader, error = std::move(error)](size_t) mutable {
-				 m_impl->Read(id, std::move(temporaryDir), std::move(fileName), removeCurrentReader, error);
-				 executor.reset();
-			 };
-		 } }
-	);
+										   auto archive      = QString("%1/%2").arg(m_impl->collectionProvider->GetActiveCollection().GetFolder(), folderName);
+										   auto temporaryDir = [this] {
+											   const auto logicFactory = ILogicFactory::Lock(m_impl->logicFactory);
+											   if (const auto folder = m_impl->settings->Get(DEFAULT_FOLDER_KEY); folder.isValid())
+												   return logicFactory->CreateTemporaryDir(folder.toString());
+											   return logicFactory->CreateTemporaryDir(true);
+										   }();
+										   auto error = m_impl->Extract(*temporaryDir, archive, fileName);
+										   return [this, id, fileName = std::move(fileName), temporaryDir = std::move(temporaryDir), removeCurrentReader, error = std::move(error)](size_t) mutable {
+											   m_impl->Read(id, std::move(temporaryDir), std::move(fileName), removeCurrentReader, error);
+										   };
+									   } });
 }
 
 void ReaderController::ReadRandomBook(QString lang) const

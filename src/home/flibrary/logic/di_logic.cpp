@@ -33,11 +33,14 @@
 #include "model/ListModel.h"
 #include "model/SortFilterProxyModel.h"
 #include "model/TreeModel.h"
+#include "platform/PlatformUtil.h"
 #include "script/CommandExecutor.h"
 #include "script/ScriptController.h"
 #include "shared/BookInteractor.h"
 #include "shared/BooksContextMenuProvider.h"
 #include "shared/CommandLine.h"
+#include "shared/DesktopServices.h"
+#include "shared/FileSystemController.h"
 #include "shared/FilterController.h"
 #include "shared/ImageViewerController.h"
 #include "shared/LibRateProvider.h"
@@ -50,7 +53,9 @@
 #include "shared/SingleInstanceController.h"
 #include "shared/TaskQueue.h"
 #include "shared/UpdateChecker.h"
+#include "shared/ZipFactory.h"
 #include "userdata/UserDataController.h"
+#include "util/ImageRestore.h"
 #include "util/app.h"
 #include "util/bookhash/flihash.h"
 
@@ -72,7 +77,9 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<CommandLine>().as<ICommandLine>();
 	builder.registerType<DatabaseMigrator>().as<IDatabaseMigrator>();
 	builder.registerType<DataItemFactory>().as<IDataItemFactory>();
+	builder.registerType<DesktopServices>().as<IDesktopServices>();
 	builder.registerType<FilteredProxyModel>().as<AbstractFilteredProxyModel>();
+	builder.registerType<FileSystemController>().as<IFileSystemController>();
 	builder.registerType<GenreModel>().as<IGenreModel>();
 	builder.registerType<GroupController>().as<IGroupController>();
 	builder.registerType<ImageViewerController>().as<IImageViewerController>();
@@ -87,6 +94,10 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<TreeModel>().as<AbstractTreeModel>();
 	builder.registerType<UpdateChecker>().as<IUpdateChecker>();
 	builder.registerType<UserDataController>().as<IUserDataController>();
+	builder.registerType<ZipFactory>().as<IZipFactory>();
+
+	builder.registerType<Platform::PlatformUtilProvider>().as<Platform::IPlatformUtilProvider>();
+	builder.registerType<Util::ImageRestorer>().as<Util::IImageRestorer>();
 
 	builder.registerType<AnnotationController>().as<IAnnotationController>().singleInstance();
 	builder.registerType<AuthorAnnotationController>().as<IAuthorAnnotationController>().singleInstance();

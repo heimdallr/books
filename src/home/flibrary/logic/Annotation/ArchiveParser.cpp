@@ -91,21 +91,23 @@ void ExtractBookImages(
 	const IDataItem&                              book,
 	const ISettings&                              settings,
 	std::vector<std::pair<QString, QByteArray>>&  srcCovers,
-	IAnnotationController::IDataProvider::Covers& dstCovers
+	IAnnotationController::IDataProvider::Covers& dstCovers,
+	const Util::IImageRestorer&                   imageRestorer
 )
 {
 	std::multimap<int, QByteArray> covers;
 
-	Util::ExtractBookImages(QString("%1/%2").arg(rootFolder, book.GetRawData(BookItem::Column::Folder)), book.GetRawData(BookItem::Column::FileName), settings, [&](QString name, bool, QByteArray data) {
-		bool       ok = false;
-		const auto id = name.toInt(&ok);
-		if (ok)
-			covers.emplace(id, std::move(data));
-		else
-			dstCovers.emplace_back(std::move(name), std::move(data));
+	imageRestorer
+		.ExtractBookImages(QString("%1/%2").arg(rootFolder, book.GetRawData(BookItem::Column::Folder)), book.GetRawData(BookItem::Column::FileName), settings, [&](QString name, bool, QByteArray data) {
+			bool       ok = false;
+			const auto id = name.toInt(&ok);
+			if (ok)
+				covers.emplace(id, std::move(data));
+			else
+				dstCovers.emplace_back(std::move(name), std::move(data));
 
-		return false;
-	});
+			return false;
+		});
 
 	std::ranges::transform(std::move(covers), std::back_inserter(dstCovers), [](auto&& item) {
 		return IAnnotationController::IDataProvider::Cover { QString::number(item.first), std::move(item.second) };
@@ -183,15 +185,16 @@ class Fb2Parser final
     , public IParser
 {
 public:
-	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings)
+	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer> imageRestorer)
 	{
-		return std::make_unique<Fb2Parser>(ioDevice, std::move(settings));
+		return std::make_unique<Fb2Parser>(ioDevice, std::move(settings), std::move(imageRestorer));
 	}
 
 public:
-	Fb2Parser(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings)
+	Fb2Parser(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer> imageRestorer)
 		: SaxParser(ioDevice)
 		, m_settings { std::move(settings) }
+		, m_imageRestorer { std::move(imageRestorer) }
 		, m_ioDevice { ioDevice }
 		, m_total { m_ioDevice.size() }
 	{
@@ -221,7 +224,7 @@ private: // IParser
 		    it != m_covers.end())
 			m_data.covers.emplace_back(std::move(it->first), std::move(it->second));
 
-		ExtractBookImages(rootFolder, book, *m_settings, m_covers, m_data.covers);
+		ExtractBookImages(rootFolder, book, *m_settings, m_covers, m_data.covers, *m_imageRestorer);
 
 		return m_data;
 	}
@@ -546,6 +549,7 @@ private:
 
 private:
 	std::shared_ptr<const ISettings>                    m_settings;
+	std::shared_ptr<const Util::IImageRestorer>         m_imageRestorer;
 	QIODevice&                                          m_ioDevice;
 	int64_t                                             m_total;
 	std::unique_ptr<IProgressController::IProgressItem> m_progressItem;
@@ -566,7 +570,7 @@ class CommonParser final : public IParser
 {
 public:
 	template <FileType T>
-	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings)
+	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings> settings, std::shared_ptr<const Util::IImageRestorer>)
 	{
 		return std::make_unique<CommonParser>(GetParser<T>(), ioDevice, std::move(settings));
 	}
@@ -596,15 +600,16 @@ private: // IParser
 			.wordCount   = parsed.wordCount
 		};
 		std::vector<std::pair<QString, QByteArray>> _;
-		ExtractBookImages(rootFolder, book, *m_settings, _, result.covers);
+		ExtractBookImages(rootFolder, book, *m_settings, _, result.covers, *m_imageRestorer);
 
 		return result;
 	}
 
 private:
-	const ParseImpl                  m_parser;
-	QIODevice&                       m_ioDevice;
-	std::shared_ptr<const ISettings> m_settings;
+	const ParseImpl                             m_parser;
+	QIODevice&                                  m_ioDevice;
+	std::shared_ptr<const ISettings>            m_settings;
+	std::shared_ptr<const Util::IImageRestorer> m_imageRestorer;
 };
 
 using ImageExtractorImpl = QByteArray (*)(QIODevice& stream);
@@ -618,7 +623,7 @@ class ImageExtractor final : public IParser
 {
 public:
 	template <FileType T>
-	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings>)
+	static std::unique_ptr<IParser> Create(QIODevice& ioDevice, std::shared_ptr<const ISettings>, std::shared_ptr<const Util::IImageRestorer>)
 	{
 		return std::make_unique<ImageExtractor>(ioDevice, GetImageExtractorImpl<T>());
 	}
@@ -646,7 +651,7 @@ private:
 class StubParser final : public IParser
 {
 public:
-	static std::unique_ptr<IParser> Create(QIODevice&, std::shared_ptr<const ISettings>)
+	static std::unique_ptr<IParser> Create(QIODevice&, std::shared_ptr<const ISettings>, std::shared_ptr<const Util::IImageRestorer>)
 	{
 		return std::make_unique<StubParser>();
 	}
@@ -663,9 +668,15 @@ private: // IParser
 class ArchiveParser::Impl
 {
 public:
-	explicit Impl(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, const std::shared_ptr<const ILogicFactory>& logicFactory)
+	explicit Impl(
+		std::shared_ptr<const ICollectionProvider>  collectionProvider,
+		std::shared_ptr<IProgressController>        progressController,
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
+		const std::shared_ptr<const ILogicFactory>& logicFactory
+	)
 		: m_collectionProvider { std::move(collectionProvider) }
 		, m_progressController { std::move(progressController) }
+		, m_imageRestorer { std::move(imageRestorer) }
 		, m_logicFactory { logicFactory }
 	{
 	}
@@ -771,7 +782,7 @@ private:
 
 		const auto stream = zip->Read(fileName);
 
-		auto [sibZip, subStream, images] = [&]() -> std::tuple<std::unique_ptr<const Zip>, std::unique_ptr<Stream>, std::vector<std::pair<QString, QByteArray>>> {
+		auto [sibZip, subStream, images] = [&]() -> std::tuple<std::unique_ptr<const Zip>, std::unique_ptr<ZipDetails::Stream>, std::vector<std::pair<QString, QByteArray>>> {
 			if (fileType != FileType::Zip)
 				return {};
 
@@ -819,10 +830,10 @@ private:
 							   })
 			                 | std::ranges::to<std::vector>();
 
-			return std::make_tuple(std::unique_ptr<const Zip> {}, std::unique_ptr<Stream> {}, std::move(imageBodies));
+			return std::make_tuple(std::unique_ptr<const Zip> {}, std::unique_ptr<ZipDetails::Stream> {}, std::move(imageBodies));
 		}();
 
-		using ParserCreator = std::unique_ptr<IParser> (*)(QIODevice&, std::shared_ptr<const ISettings>);
+		using ParserCreator = std::unique_ptr<IParser> (*)(QIODevice&, std::shared_ptr<const ISettings>, std::shared_ptr<const Util::IImageRestorer>);
 		static constexpr std::pair<FileType, ParserCreator> parsers[] {
 			{  FileType::Fb2,                      &Fb2Parser::Create },
 			{ FileType::Epub,   &CommonParser::Create<FileType::Epub> },
@@ -833,7 +844,7 @@ private:
 		};
 
 		const auto parserCreator = FindSecond(parsers, fileType, &StubParser::Create);
-		const auto parser        = std::invoke(parserCreator, std::ref(subStream ? subStream->GetStream() : stream->GetStream()), ILogicFactory::Lock(m_logicFactory)->CreateSettingsStub());
+		const auto parser        = std::invoke(parserCreator, std::ref(subStream ? subStream->GetStream() : stream->GetStream()), ILogicFactory::Lock(m_logicFactory)->CreateSettingsStub(), m_imageRestorer);
 		auto       result        = parser->Parse(collection.GetFolder(), book, std::move(parseProgressItem));
 		if (result.covers.empty())
 			std::ranges::transform(images | std::views::as_rvalue, std::back_inserter(result.covers), [](auto&& item) {
@@ -845,11 +856,17 @@ private:
 private:
 	PropagateConstPtr<const ICollectionProvider, std::shared_ptr> m_collectionProvider;
 	std::shared_ptr<IProgressController>                          m_progressController;
+	std::shared_ptr<const Util::IImageRestorer>                   m_imageRestorer;
 	std::weak_ptr<const ILogicFactory>                            m_logicFactory;
 };
 
-ArchiveParser::ArchiveParser(std::shared_ptr<ICollectionProvider> collectionProvider, std::shared_ptr<IProgressController> progressController, const std::shared_ptr<const ILogicFactory>& logicFactory)
-	: m_impl(std::move(collectionProvider), std::move(progressController), logicFactory)
+ArchiveParser::ArchiveParser(
+	std::shared_ptr<ICollectionProvider>        collectionProvider,
+	std::shared_ptr<IProgressController>        progressController,
+	std::shared_ptr<const Util::IImageRestorer> imageRestorer,
+	const std::shared_ptr<const ILogicFactory>& logicFactory
+)
+	: m_impl(std::move(collectionProvider), std::move(progressController), std::move(imageRestorer), logicFactory)
 {
 	PLOGV << "AnnotationParser created";
 }

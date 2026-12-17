@@ -47,6 +47,8 @@ private:
 	QString     GetSaveFileName(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const override;
 	QString     GetExistingDirectory(const QString& key, const QString& title, const QString& dir, const QFileDialog::Options& options) const override;
 
+	Qt::KeyboardModifiers GetKeyboardModifiers() const override;
+
 private:
 	struct Impl;
 	PropagateConstPtr<Impl> m_impl;

@@ -163,7 +163,7 @@ int main(int argc, char* argv[])
 
 			if (settings->Get(SAVE_KEYBOARD_LAYOUT_KEY, false))
 				if (const auto keyboardLayoutId = settings->Get(KEYBOARD_LAYOUT_KEY, QString {}); !keyboardLayoutId.isEmpty())
-					Platform::SetKeyboardLayoutId(keyboardLayoutId);
+					container->resolve<Platform::IPlatformUtilProvider>()->SetKeyboardLayoutId(keyboardLayoutId);
 
 			[[maybe_unused]] const auto translators = Loc::LoadLocales(*settings);
 
@@ -230,7 +230,7 @@ int main(int argc, char* argv[])
 			if (const auto code = QApplication::exec(); code != Global::RESTART_APP)
 			{
 				if (settings->Get(SAVE_KEYBOARD_LAYOUT_KEY, false))
-					settings->Set(KEYBOARD_LAYOUT_KEY, Platform::GetKeyboardLayoutId());
+					settings->Set(KEYBOARD_LAYOUT_KEY, container->resolve<Platform::IPlatformUtilProvider>()->GetKeyboardLayoutId());
 				PLOGI << "App finished with " << code;
 				return code;
 			}

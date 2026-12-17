@@ -10,6 +10,7 @@
 #include "interface/ui/IUiFactory.h"
 
 #include "gutil/interface/IParentWidgetProvider.h"
+#include "platform/PlatformUtil.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -19,11 +20,12 @@ class OpdsDialog : public QDialog
 
 public:
 	OpdsDialog(
-		const std::shared_ptr<const IParentWidgetProvider>& parentWidgetProvider,
-		std::shared_ptr<const IUiFactory>                   uiFactory,
-		std::shared_ptr<ISettings>                          settings,
-		std::shared_ptr<IOpdsController>                    opdsController,
-		QWidget*                                            parent = nullptr
+		const std::shared_ptr<const IParentWidgetProvider>&           parentWidgetProvider,
+		const std::shared_ptr<const Platform::IPlatformUtilProvider>& platformUtilProvider,
+		std::shared_ptr<const IUiFactory>                             uiFactory,
+		std::shared_ptr<ISettings>                                    settings,
+		std::shared_ptr<IOpdsController>                              opdsController,
+		QWidget*                                                      parent = nullptr
 	);
 	~OpdsDialog() override;
 

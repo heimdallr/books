@@ -8,6 +8,13 @@
 
 namespace HomeCompa::Flibrary::Test {
 
+class MockTemporaryDir : public ILogicFactory::ITemporaryDir
+{
+public: // ILogicFactory::ITemporaryDir
+	MOCK_METHOD(QString, filePath, (const QString& fileName), (const, override));
+	MOCK_METHOD(QString, path, (), (const, override));
+};
+
 class MockLogicFactory : public ILogicFactory
 {
 	using QStringMap = std::unordered_map<QString, QVariant>;
@@ -36,8 +43,10 @@ public:
 	MOCK_METHOD(Util::ExtractedBook, GetCurrentExtractedBook, (), (const, override));
 	MOCK_METHOD(void, FindBook, (NavigationMode navigationMode, const QString& navigationId, long long bookId), (const, override));
 	MOCK_METHOD(std::shared_ptr<IProgressController>, GetProgressController, (), (const, override));
+	MOCK_METHOD(bool, StartReader, (const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent), (const, override));
 };
 
+static_assert(!std::is_abstract_v<MockTemporaryDir>, "MockTemporaryDir is abstract!");
 static_assert(!std::is_abstract_v<MockLogicFactory>, "MockLogicFactory is abstract!");
 
 } // namespace HomeCompa::Flibrary::Test

@@ -5,6 +5,8 @@
 
 #include "interface/logic/IOpdsController.h"
 
+#include "platform/PlatformUtil.h"
+
 namespace HomeCompa::Flibrary {
 
 class OpdsController final : public IOpdsController
@@ -12,7 +14,7 @@ class OpdsController final : public IOpdsController
 	NON_COPY_MOVABLE(OpdsController)
 
 public:
-	OpdsController();
+	explicit OpdsController(std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider);
 	~OpdsController() override;
 
 private: // IOpdsController

@@ -44,6 +44,7 @@ private: // ILogicFactory
 	[[nodiscard]] std::shared_ptr<ITemporaryDir>             CreateTemporaryDir(const QString& path) const override;
 	[[nodiscard]] Util::ExtractedBooks                       GetExtractedBooks(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const override;
 	[[nodiscard]] Util::ExtractedBook                        GetCurrentExtractedBook() const override;
+	bool StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent) const override;
 
 	void FindBook(NavigationMode navigationMode, const QString& navigationId, long long bookId) const override;
 

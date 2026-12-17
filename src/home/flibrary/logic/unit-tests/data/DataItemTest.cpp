@@ -45,7 +45,7 @@ struct TestNameGenerator
 
 struct DataItemTestBase : testing::Test
 {
-	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
+	DI di { [](Hypodermic::ContainerBuilder& builder, auto& container) {
 		DiLogic(builder, container);
 	} };
 
