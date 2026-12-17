@@ -54,6 +54,8 @@ constexpr auto REMOVE_FROM_FAVORITES = QT_TRANSLATE_NOOP("Navigation", "Remove f
 constexpr auto REMOVED_ITEMS_BACKGROUND_COLOR = "Preferences/Removed/Background/color";
 constexpr auto REMOVED_ITEMS_FOREGROUND_COLOR = "Preferences/Removed/Font/color";
 
+TR_DEF
+
 using ModelCreator = std::shared_ptr<QAbstractItemModel> (IModelProvider::*)(IDataItem::Ptr) const;
 using Callback     = std::function<void()>;
 
@@ -120,7 +122,7 @@ void AddFavoritesMenuItem(DB::IDatabase& db, const QString& id, const IDataItem:
 		return query->Get<int>(0) ? std::make_pair(REMOVE_FROM_FAVORITES, MenuAction::RemoveFromFavorites) : std::make_pair(ADD_TO_FAVORITES, MenuAction::AddToFavorites);
 	}();
 
-	AddMenuItem(dst, title, title, action)->SetData(QString::number(mode), MenuItem::Column::Parameter);
+	AddMenuItem(dst, title, Tr(title), action)->SetData(QString::number(mode), MenuItem::Column::Parameter);
 }
 
 class ITableSubscriptionHandler // NOLINT(cppcoreguidelines-special-member-functions)
@@ -611,7 +613,7 @@ private: // IContextMenuProvider
 		query->Execute(!(options & RequestContextMenuOptions::ShowRemoved) ? 1 : 2, id.toLongLong());
 		assert(!query->Eof());
 
-		AddMenuItem(result, REVIEWS, REVIEWS, MenuAction::AuthorReview)->SetData(QVariant(query->Get<int>(0) != 0).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, REVIEWS, Tr(REVIEWS), MenuAction::AuthorReview)->SetData(QVariant(query->Get<int>(0) != 0).toString(), MenuItem::Column::Enabled);
 		return result;
 	}
 
@@ -672,17 +674,17 @@ private: // IContextMenuProvider
 		const auto hasSelection = !!(options & RequestContextMenuOptions::HasSelection);
 		auto       result       = MenuItem::Create();
 
-		AddMenuItem(result, CREATE_NEW_GROUP, CREATE_NEW_GROUP, MenuAction::CreateNewGroup);
-		AddMenuItem(result, RENAME_GROUP, RENAME_GROUP, MenuAction::RenameGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, CREATE_NEW_GROUP, Tr(CREATE_NEW_GROUP), MenuAction::CreateNewGroup);
+		AddMenuItem(result, RENAME_GROUP, Tr(RENAME_GROUP), MenuAction::RenameGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
 		AddMenuItem(result, REMOVE, REMOVE, MenuAction::RemoveGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
-		auto removeFromGroup = AddMenuItem(result, REMOVE_FROM_GROUP, REMOVE_FROM_GROUP);
+		auto removeFromGroup = AddMenuItem(result, REMOVE_FROM_GROUP, Tr(REMOVE_FROM_GROUP));
 		if ([&] {
 				const auto query = db.CreateQuery("select exists (select 42 from Books b join Groups_List_User glu on glu.ObjectID = b.BookID and glu.GroupID = ?)");
 				query->Execute(id.toInt());
 				assert(!query->Eof());
 				return query->Get<int>(0) != 0;
 			}())
-			AddMenuItem(removeFromGroup, ALL_BOOKS, ALL_BOOKS, MenuAction::RemoveFromGroupAllBooks);
+			AddMenuItem(removeFromGroup, ALL_BOOKS, Tr(ALL_BOOKS), MenuAction::RemoveFromGroupAllBooks);
 
 		const auto addRemoveFromGroupItems = [&](const char* queryText, QString subMenuTitle, const int removeAllCommandId) {
 			const auto query = db.CreateQuery(queryText);
@@ -701,7 +703,7 @@ private: // IContextMenuProvider
 			});
 
 			AddMenuItem(subMenu);
-			AddMenuItem(subMenu, ALL, ALL, removeAllCommandId);
+			AddMenuItem(subMenu, ALL, Tr(ALL), removeAllCommandId);
 		};
 
 		constexpr auto authorsQueryText  = "select a.AuthorID, " FLIBRARY_SQL_FULL_AUTHOR_NAME " from Authors a join Groups_List_User glu on "
@@ -723,7 +725,7 @@ private: // IContextMenuProvider
 			return {};
 
 		auto result = MenuItem::Create();
-		AddMenuItem(result, REMOVE_FROM_FAVORITES, REMOVE_FROM_FAVORITES, MenuAction::RemoveFromFavorites)->SetData(QString::number(static_cast<int>(navigationMode)), MenuItem::Column::Parameter);
+		AddMenuItem(result, REMOVE_FROM_FAVORITES, Tr(REMOVE_FROM_FAVORITES), MenuAction::RemoveFromFavorites)->SetData(QString::number(static_cast<int>(navigationMode)), MenuItem::Column::Parameter);
 		return result;
 	}
 
@@ -731,8 +733,8 @@ private: // IContextMenuProvider
 	{
 		auto result = MenuItem::Create();
 
-		AddMenuItem(result, CREATE_NEW_SEARCH, CREATE_NEW_SEARCH, MenuAction::CreateNewSearch);
-		AddMenuItem(result, REMOVE, REMOVE, MenuAction::RemoveSearch)->SetData(QVariant(!!(options & RequestContextMenuOptions::HasSelection)).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, CREATE_NEW_SEARCH, Tr(CREATE_NEW_SEARCH), MenuAction::CreateNewSearch);
+		AddMenuItem(result, REMOVE, Tr(REMOVE), MenuAction::RemoveSearch)->SetData(QVariant(!!(options & RequestContextMenuOptions::HasSelection)).toString(), MenuItem::Column::Enabled);
 
 		return result;
 	}
@@ -938,15 +940,15 @@ private:
 		assert(!query->Eof());
 		const auto booksFiltered = !!(static_cast<IDataItem::Flags>(query->Get<int>(0)) & IDataItem::Flags::BooksFiltered);
 
-		const auto parent        = AddMenuItem(result, FILTERS, FILTERS);
+		const auto parent        = AddMenuItem(result, FILTERS, Tr(FILTERS));
 		const auto filterEnabled = QVariant(!!(options & RequestContextMenuOptions::UniFilterEnabled)).toString();
 
-		AddMenuItem(parent, HIDE, HIDE, MenuAction::HideNavigationItem)->SetData(filterEnabled, MenuItem::Column::Enabled);
-		AddMenuItem(parent, FILTER_BOOKS, FILTER_BOOKS, MenuAction::FilterNavigationItemBooks)
+		AddMenuItem(parent, HIDE, Tr(HIDE), MenuAction::HideNavigationItem)->SetData(filterEnabled, MenuItem::Column::Enabled);
+		AddMenuItem(parent, FILTER_BOOKS, Tr(FILTER_BOOKS), MenuAction::FilterNavigationItemBooks)
 			->SetData(QVariant(true).toString(), MenuItem::Column::Checkable)
 			.SetData(QVariant(booksFiltered).toString(), MenuItem::Column::Checked)
 			.SetData(filterEnabled, MenuItem::Column::Enabled);
-		AddMenuItem(parent, FILTER_SETTINGS, FILTER_SETTINGS, MenuAction::ShowFilterSettings);
+		AddMenuItem(parent, FILTER_SETTINGS, Tr(FILTER_SETTINGS), MenuAction::ShowFilterSettings);
 		return result;
 	}
 
