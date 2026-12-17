@@ -2850,6 +2850,10 @@ Try again?</source>
         <source>Image %1 probably corrupted</source>
         <translation>Изображение %1, вероятно, повреждено</translation>
     </message>
+    <message>
+        <source>Navigation context menu</source>
+        <translation>Контекстное меню навигации</translation>
+    </message>
 </context>
 <context>
     <name>ImageModel</name>

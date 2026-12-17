@@ -47,10 +47,11 @@ using namespace Flibrary;
 
 namespace {
 
-constexpr auto CONTEXT              = "TreeView";
-constexpr auto BOOK_VIEW_MODE       = QT_TRANSLATE_NOOP("TreeView", "Books view mode");
-constexpr auto NAVIGATION_VIEW_MODE = QT_TRANSLATE_NOOP("TreeView", "Navigation section");
-constexpr auto BOOK_CONTEXT_MENU    = QT_TRANSLATE_NOOP("HotkeyManager", "Book context menu");
+constexpr auto CONTEXT                 = "TreeView";
+constexpr auto BOOK_VIEW_MODE          = QT_TRANSLATE_NOOP("TreeView", "Books view mode");
+constexpr auto NAVIGATION_VIEW_MODE    = QT_TRANSLATE_NOOP("TreeView", "Navigation section");
+constexpr auto BOOK_CONTEXT_MENU       = QT_TRANSLATE_NOOP("HotkeyManager", "Book context menu");
+constexpr auto NAVIGATION_CONTEXT_MENU = QT_TRANSLATE_NOOP("HotkeyManager", "Navigation context menu");
 
 constexpr auto VALUE_MODE_KEY                     = "ui/%1/ValueMode";
 constexpr auto COLUMN_WIDTH_LOCAL_KEY             = "%1/Width";
@@ -702,7 +703,7 @@ private: // HeaderView::IObserver
 private: // IMenuCustomizer::IObserver
 	const char* GetRootKey() const noexcept override
 	{
-		return BOOK_CONTEXT_MENU;
+		return IsNavigation() ? NAVIGATION_CONTEXT_MENU : BOOK_CONTEXT_MENU;
 	}
 
 	QWidget* GetParentWidget() noexcept override

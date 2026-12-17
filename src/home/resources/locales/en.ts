@@ -2836,6 +2836,10 @@ Try again?</source>
         <source>Image %1 probably corrupted</source>
         <translation></translation>
     </message>
+    <message>
+        <source>Navigation context menu</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>ImageModel</name>
