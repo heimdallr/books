@@ -841,6 +841,7 @@ jobs:
                 --exclude-unreachable-branches \
                 --exclude-throw-branches \
                 --exclude-lines-by-pattern '^\s*[\}\)]+;?\s*$' \
+                --exclude-lines-by-pattern '.*\bPLOG[A-Z_]*\s*<<.*' \
                 --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
                 --xml --output coverage.xml
 
