@@ -57,13 +57,13 @@ BaseJokeRequester::Item::Item(std::weak_ptr<IClient> client)
 
 struct BaseJokeRequester::Impl
 {
-	std::shared_ptr<Network::Downloader>              downloader;
+	std::shared_ptr<Network::IDownloader>              downloader;
 	const QString                                     uri;
 	Network::Headers                                  headers;
 	std::unordered_map<size_t, std::unique_ptr<Item>> requests;
 };
 
-BaseJokeRequester::BaseJokeRequester(std::shared_ptr<Network::Downloader> downloader, QString uri, Network::Headers headers)
+BaseJokeRequester::BaseJokeRequester(std::shared_ptr<Network::IDownloader> downloader, QString uri, Network::Headers headers)
 	: m_impl { std::move(downloader), std::move(uri), std::move(headers) }
 {
 }

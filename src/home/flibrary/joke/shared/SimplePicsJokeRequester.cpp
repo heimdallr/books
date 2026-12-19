@@ -16,10 +16,10 @@ struct SimplePicsJokeRequester::Impl
 {
 	const QString                                     fieldName;
 	std::unordered_map<size_t, std::unique_ptr<Item>> requests;
-	Network::Downloader                               downloader;
+	PropagateConstPtr<Network::IDownloader>           downloader { std::unique_ptr<Network::IDownloader>(Network::AbstractDownloader::Create()) };
 };
 
-SimplePicsJokeRequester::SimplePicsJokeRequester(std::shared_ptr<Network::Downloader> downloader, QString uri, QString fieldName, Network::Headers headers)
+SimplePicsJokeRequester::SimplePicsJokeRequester(std::shared_ptr<Network::IDownloader> downloader, QString uri, QString fieldName, Network::Headers headers)
 	: BaseJokeRequester(std::move(downloader), std::move(uri), std::move(headers))
 	, m_impl { std::move(fieldName) }
 {
@@ -54,7 +54,7 @@ bool SimplePicsJokeRequester::Process(const QJsonValue& value, std::weak_ptr<ICl
 		return false;
 
 	auto       item = std::make_unique<Item>(std::move(client));
-	const auto id   = m_impl->downloader.Download(uri.toString(), item->stream, [this](const size_t idMessage, const int code, const QString& message) {
+	const auto id   = m_impl->downloader->Download(uri.toString(), item->stream, [this](const size_t idMessage, const int code, const QString& message) {
 		OnImageReceived(idMessage, code, message);
 	});
 	m_impl->requests.try_emplace(id, std::move(item));

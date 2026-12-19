@@ -33,6 +33,7 @@
 #include "model/ListModel.h"
 #include "model/SortFilterProxyModel.h"
 #include "model/TreeModel.h"
+#include "network/network/downloader.h"
 #include "platform/PlatformUtil.h"
 #include "script/CommandExecutor.h"
 #include "script/ScriptController.h"
@@ -120,6 +121,16 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 
 	builder
 		.registerInstanceFactory([&](Hypodermic::ComponentContext&) {
+			return std::shared_ptr { Network::AbstractDownloader::Create() };
+		})
+		.as<Network::IDownloader>();
+	builder
+		.registerInstanceFactory([&](Hypodermic::ComponentContext&) {
+			return std::shared_ptr { Util::AbstractApplication::Create() };
+		})
+		.as<Util::IApplication>();
+	builder
+		.registerInstanceFactory([&](Hypodermic::ComponentContext&) {
 			return std::shared_ptr { Util::CreateBookHasher() };
 		})
 		.as<Util::IBookHasher>();
@@ -187,9 +198,11 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 		.as<ITaskQueue>();
 
 	builder
-		.registerInstanceFactory([](Hypodermic::ComponentContext&) -> std::shared_ptr<SettingsFactory::AbstractSettings> {
-			return Util::GetInstallerDescription().type == Util::InstallerType::portable ? SettingsFactory::Create(QString("%1/%2.ini").arg(QCoreApplication::applicationDirPath()).arg(PRODUCT_ID))
-			                                                                             : SettingsFactory::Create(COMPANY_ID, PRODUCT_ID);
+		.registerInstanceFactory([](Hypodermic::ComponentContext& ctx) -> std::shared_ptr<SettingsFactory::AbstractSettings> {
+			const auto installerInfoProvider = ctx.resolve<Util::IApplication>();
+			return installerInfoProvider->GetInstallerDescription().type == Util::InstallerType::portable
+			         ? SettingsFactory::Create(QString("%1/%2.ini").arg(QCoreApplication::applicationDirPath()).arg(PRODUCT_ID))
+			         : SettingsFactory::Create(COMPANY_ID, PRODUCT_ID);
 		})
 		.as<ISettings>()
 		.singleInstance();

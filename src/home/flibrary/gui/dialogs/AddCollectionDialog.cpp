@@ -68,7 +68,7 @@ QString Error(const char* str)
 
 QVariant GetDefaultDatabasePath()
 {
-	const auto& installer = Util::GetInstallerDescription();
+	const auto& installer = Util::AbstractApplication::Create()->GetInstallerDescription();
 	if (!installer.portable)
 		return QString("%1/%2.db").arg(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation), PRODUCT_ID);
 

@@ -25,6 +25,7 @@ AddTarget(logic	shared_lib
 		platform
 		rest
 		util
+		ver
 		zip
 )
 
@@ -45,5 +46,6 @@ AddGTest(logic
 		logging
 		util
 		unit-test-util
+		ver
 		zip
 )

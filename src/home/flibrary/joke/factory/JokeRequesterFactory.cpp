@@ -72,7 +72,7 @@ constexpr std::pair<IJokeRequesterFactory::Implementation, std::tuple<const char
 struct JokeRequesterFactory::Impl
 {
 	Hypodermic::Container&               container;
-	std::shared_ptr<Network::Downloader> downloader;
+	std::shared_ptr<Network::IDownloader> downloader;
 };
 
 std::shared_ptr<JokeRequesterFactory> JokeRequesterFactory::Create(Hypodermic::Container& container)
@@ -102,9 +102,9 @@ std::shared_ptr<IJokeRequester> JokeRequesterFactory::Create(const Implementatio
 	return std::get<2>(FindSecond(IMPLEMENTATIONS, impl))(m_impl->container);
 }
 
-std::shared_ptr<Network::Downloader> JokeRequesterFactory::GetDownloader() const
+std::shared_ptr<Network::IDownloader> JokeRequesterFactory::GetDownloader() const
 {
 	if (!m_impl->downloader)
-		m_impl->downloader = std::make_shared<Network::Downloader>();
+		m_impl->downloader = Network::AbstractDownloader::Create();
 	return m_impl->downloader;
 }

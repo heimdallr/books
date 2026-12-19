@@ -165,6 +165,7 @@ LOGIC_FACTORY_TEST_MOCK_ITEM(NavigationQueryExecutor)     \
 LOGIC_FACTORY_TEST_MOCK_ITEM(BookSearchController)        \
 LOGIC_FACTORY_TEST_MOCK_ITEM(UserDataController)          \
 LOGIC_FACTORY_TEST_MOCK_ITEM(UpdateChecker)               \
+LOGIC_FACTORY_TEST_MOCK_ITEM(MainProgressController)      \
 LOGIC_FACTORY_TEST_MOCK_ITEM(OpdsController)
 
 struct LogicFactoryTest : testing::Test
@@ -178,7 +179,6 @@ struct LogicFactoryTest : testing::Test
 #define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
 		LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
 #undef LOGIC_FACTORY_TEST_MOCK_ITEM
-		builder.registerInstance(m_ProgressController).as<IMainProgressController>();
 	} };
 
 	std::shared_ptr<ILogicFactory> logicFactory { di.Resolve<ILogicFactory>() };
@@ -279,7 +279,7 @@ TEST_F(LogicFactoryTest, CreateUserDataController)
 TEST_F(LogicFactoryTest, CreateBooksExtractor)
 {
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString {})).WillOnce(testing::Return(false)).WillOnce(testing::Return(3));
-	EXPECT_CALL(*m_ProgressController, RegisterObserver);
+	EXPECT_CALL(*m_MainProgressController, RegisterObserver);
 	const auto getTransaction = [] {
 		auto transaction = CreateTransaction();
 		EXPECT_CALL(*transaction, CreateCommand).WillOnce(testing::Return(CreateCommand())).WillOnce(testing::Return(CreateCommand()));
@@ -423,6 +423,11 @@ TEST_F(LogicFactoryTest, CreateTemporaryDir)
 	EXPECT_NE(files[4], files[5]);
 
 	EXPECT_TRUE(!!logicFactory->CreateTemporaryDir(t2->filePath(FILE)));
+}
+
+TEST_F(LogicFactoryTest, CreateRestAPIConnection)
+{
+	EXPECT_TRUE(!!logicFactory->CreateRestAPIConnection("address", {}));
 }
 
 TEST_F(LogicFactoryTest, GetExtractedBooksInvalidIndex)
@@ -676,6 +681,11 @@ TEST_F(LogicFactoryTest, StartReader)
 {
 	QObject obj;
 	EXPECT_FALSE(logicFactory->StartReader("fakeProcessName", "fakeFileName", std::make_shared<testing::NiceMock<MockTemporaryDir>>(), &obj));
+}
+
+TEST_F(LogicFactoryTest, StartDetachedProcess)
+{
+	EXPECT_FALSE(logicFactory->StartDetachedProcess("fakeProcessName", {}));
 }
 
 } // namespace LogicFactoryTest

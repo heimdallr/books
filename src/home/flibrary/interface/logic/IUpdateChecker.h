@@ -7,7 +7,23 @@ namespace HomeCompa::Flibrary {
 class IUpdateChecker // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
-	using Callback = std::function<void()>;
+	enum class CheckResult
+	{
+		Actual,
+		TooEarly,
+		Error,
+		MoreActual,
+		Skipped,
+		Discarded,
+		Installed,
+		InstallFailed,
+		NotFound,
+		NotSaved,
+		CannotSave,
+		DownloadCancelled,
+		Downloaded,
+	};
+	using Callback = std::function<void(CheckResult)>;
 
 public:
 	virtual ~IUpdateChecker()                                  = default;

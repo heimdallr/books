@@ -2,6 +2,7 @@
 
 #include <QProcess>
 #include <QTemporaryDir>
+#include <QCoreApplication>
 
 #include "fnd/FindPair.h"
 #include "fnd/Settings.h"
@@ -26,6 +27,7 @@
 #include "TreeViewController/TreeViewControllerNavigation.h"
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
+#include "network/rest/connection/ConnectionFactory.h"
 #include "shared/ZipProgressCallback.h"
 #include "util/bookhash/flihash.h"
 #include "util/translit.h"
@@ -417,6 +419,11 @@ std::shared_ptr<ILogicFactory::ITemporaryDir> LogicFactory::CreateTemporaryDir(c
 	return std::make_shared<QDirWrapper>(path);
 }
 
+std::unique_ptr<RestAPI::IConnection> LogicFactory::CreateRestAPIConnection(std::string address, RestAPI::IConnection::Headers headers) const
+{
+	return RestAPI::CreateQtConnection(std::move(address), std::move(headers));
+}
+
 Util::ExtractedBooks LogicFactory::GetExtractedBooks(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
 {
 	if (!index.isValid() && indexList.isEmpty())
@@ -491,6 +498,11 @@ std::shared_ptr<IProgressController> LogicFactory::GetProgressController() const
 	auto result = std::move(m_impl->progressController);
 	m_impl->progressControllerGuard.unlock();
 	return result;
+}
+
+bool LogicFactory::StartDetachedProcess(const QString& process, const QStringList& args) const
+{
+	return QProcess::startDetached(process, args);
 }
 
 bool LogicFactory::StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent) const

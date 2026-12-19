@@ -39,11 +39,13 @@ public:
 	MOCK_METHOD(std::shared_ptr<Zip::ProgressCallback>, CreateZipProgressCallback, (std::shared_ptr<class IProgressController> progressController), (const, override));
 	MOCK_METHOD(std::shared_ptr<ITemporaryDir>, CreateTemporaryDir, (bool singleInstance), (const, override));
 	MOCK_METHOD(std::shared_ptr<ITemporaryDir>, CreateTemporaryDir, (const QString& path), (const, override));
+	MOCK_METHOD(std::unique_ptr<RestAPI::IConnection>, CreateRestAPIConnection, (std::string address, RestAPI::IConnection::Headers headers), (const, override));
 	MOCK_METHOD(Util::ExtractedBooks, GetExtractedBooks, (QAbstractItemModel * model, const QModelIndex& index, const QList<QModelIndex>& indexList), (const, override));
 	MOCK_METHOD(Util::ExtractedBook, GetCurrentExtractedBook, (), (const, override));
 	MOCK_METHOD(void, FindBook, (NavigationMode navigationMode, const QString& navigationId, long long bookId), (const, override));
 	MOCK_METHOD(std::shared_ptr<IProgressController>, GetProgressController, (), (const, override));
 	MOCK_METHOD(bool, StartReader, (const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent), (const, override));
+	MOCK_METHOD(bool, StartDetachedProcess, (const QString& process, const QStringList& args), (const, override));
 };
 
 static_assert(!std::is_abstract_v<MockTemporaryDir>, "MockTemporaryDir is abstract!");

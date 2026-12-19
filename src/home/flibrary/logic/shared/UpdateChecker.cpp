@@ -1,12 +1,5 @@
 #include "UpdateChecker.h"
 
-#include <ranges>
-
-#include <QCoreApplication>
-#include <QDesktopServices>
-#include <QProcess>
-#include <QStandardPaths>
-#include <QTextStream>
 #include <QTimer>
 #include <QUuid>
 
@@ -15,9 +8,8 @@
 #include "network/network/downloader.h"
 #include "network/rest/api/github/Release.h"
 #include "network/rest/api/github/Requester.h"
-#include "network/rest/connection/ConnectionFactory.h"
 #include "util/IExecutor.h"
-#include "util/app.h"
+#include "version/AppVersion.h"
 
 #include "log.h"
 
@@ -50,7 +42,7 @@ constexpr auto CANNOT_OPEN_WRITE   = QT_TRANSLATE_NOOP("UpdateChecker", "Cannot 
 
 TR_DEF
 
-enum class CheckResult
+enum class CheckResultInternal
 {
 	Error,
 	Discard,
@@ -59,25 +51,23 @@ enum class CheckResult
 	MoreActual,
 };
 
-bool Reinstall(const QString& fileName, const char* batchText)
+bool Reinstall(const Util::IApplication& app, const IFileSystemController& fileSystemController, const IDesktopServices& desktopServices, const QString& fileName, const char* batchText)
 {
-	const auto batchFileName =
-		QDir::toNativeSeparators(QString("%1/%2-setup-%3.bat").arg(QStandardPaths::writableLocation(QStandardPaths::TempLocation), PRODUCT_ID, QUuid::createUuid().toString(QUuid::StringFormat::Id128)));
+	const auto batchFileName = QDir::toNativeSeparators(QString("%1/%2-setup-%3.bat").arg(app.GetTemporaryDir(), PRODUCT_ID, QUuid::createUuid().toString(QUuid::StringFormat::Id128)));
 	{
-		QFile file(batchFileName);
-		if (!file.open(QIODevice::WriteOnly))
+		const auto bytes =
+			QString(batchText).arg(PRODUCT_UID, QDir::toNativeSeparators(fileName), batchFileName, batchFileName + ".log", QDir::toNativeSeparators(app.AppFilePath())).replace('\x0A', "\x0D\x0A").toUtf8();
+		if (fileSystemController.Write(batchFileName, bytes) != bytes.size())
 		{
 			PLOGE << "Cannot write to " << batchFileName;
 			return false;
 		}
-		QTextStream stream(&file);
-		stream << QString(batchText).arg(PRODUCT_UID, QDir::toNativeSeparators(fileName), batchFileName, batchFileName + ".log", QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
 	}
 
-	return QDesktopServices::openUrl(QUrl::fromLocalFile(batchFileName));
+	return desktopServices.OpenUrl(QUrl::fromLocalFile(batchFileName));
 }
 
-bool ReinstallMsi(const QString& fileName)
+bool ReinstallMsi(const Util::IApplication& app, const IFileSystemController& fileSystemController, const IDesktopServices& desktopServices, const QString& fileName)
 {
 	static constexpr auto batchText = R"(start "" /wait MsiExec.exe /x{%1} /passive /norestart /log "%4"
 start "" /wait MsiExec.exe /i "%2" /passive /norestart /log "%4"
@@ -86,7 +76,7 @@ del "%2" >> "%4"
 del "%3" >> "%4"
 )";
 
-	return Reinstall(fileName, batchText);
+	return Reinstall(app, fileSystemController, desktopServices, fileName, batchText);
 }
 
 } // namespace
@@ -97,13 +87,21 @@ public:
 	Impl(
 		const std::shared_ptr<const ILogicFactory>&            logicFactory,
 		std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider,
+		std::shared_ptr<const Util::IApplication>              application,
 		std::shared_ptr<const Util::IUiFactory>                uiFactory,
+		std::shared_ptr<const IDesktopServices>                desktopServices,
+		std::shared_ptr<const IFileSystemController>           fileSystemController,
+		std::shared_ptr<Network::IDownloader>                  downloader,
 		std::shared_ptr<ISettings>                             settings,
 		std::shared_ptr<IProgressController>                   progressController
 	)
 		: m_logicFactory { logicFactory }
 		, m_platformUtilProvider { std::move(platformUtilProvider) }
+		, m_application { std::move(application) }
 		, m_uiFactory { std::move(uiFactory) }
+		, m_desktopServices { std::move(desktopServices) }
+		, m_fileSystemController { std::move(fileSystemController) }
+		, m_downloader { std::move(downloader) }
 		, m_settings { std::move(settings) }
 		, m_progressController { std::move(progressController) }
 	{
@@ -112,13 +110,13 @@ public:
 	void CheckForUpdate(std::shared_ptr<IClient> client, const bool force, Callback callback)
 	{
 		if (!force && !NeedCheckUpdate())
-			return callback();
+			return callback(CheckResult::TooEarly);
 
 		m_callback = std::move(callback);
 
 		std::shared_ptr executor = ILogicFactory::Lock(m_logicFactory)->GetExecutor();
 		(*executor)({ "Check for app updates", [this, executor, client = std::move(client), force](auto&) mutable {
-						 Requester requester { CreateQtConnection("https://api.github.com") };
+						 Requester requester { ILogicFactory::Lock(m_logicFactory)->CreateRestAPIConnection("https://api.github.com") };
 						 requester.GetLatestRelease(client, "heimdallr", "books");
 						 const auto checkResult = Check(force);
 
@@ -149,89 +147,70 @@ private:
 		return true;
 	}
 
-	CheckResult Check(const bool force)
+	CheckResultInternal Check(const bool force)
 	{
 		m_nameSplitted = m_release.name.split(' ', Qt::SkipEmptyParts);
 		if (m_nameSplitted.size() != 2)
-			return CheckResult::Error;
+			return CheckResultInternal::Error;
 
 		if (!force && m_settings->Get(DISCARDED_UPDATE_KEY, -1) == m_release.id)
-			return CheckResult::Discard;
+			return CheckResultInternal::Discard;
 
-		const auto logVersion = [](const QString& title, const std::vector<int>& version) {
-			PLOGD << title << ": "
-			      << (version | std::views::transform([](const auto item) {
-						  return QString::number(item);
-					  })
-			          | std::ranges::to<QStringList>())
-			             .join('.');
-		};
+		const auto latestVersion = AppVersion::FromString(m_nameSplitted.back());
+		PLOGD << "latest version: " << latestVersion.ToString(3);
+		if (latestVersion.major < 0 || latestVersion.minor < 0 || latestVersion.patch < 0)
+			return CheckResultInternal::Error;
 
-		std::vector<int> latestVersion;
-		if (!std::ranges::all_of(m_nameSplitted.back().split('.', Qt::SkipEmptyParts), [&](const QString& item) {
-				bool ok = false;
-				latestVersion.push_back(item.toInt(&ok));
-				return ok;
-			}))
-			return CheckResult::Error;
-		logVersion("latest version", latestVersion);
+		const auto currentVersion = AppVersion::Current();
+		PLOGD << "current version: " << currentVersion.ToString(3);
 
-		std::vector<int> currentVersion;
-		std::ranges::transform(QString(PRODUCT_VERSION).split('.', Qt::SkipEmptyParts), std::back_inserter(currentVersion), [](const QString& item) {
-			bool       ok    = false;
-			const auto value = item.toInt(&ok);
-			assert(ok);
-			return value;
-		});
-		logVersion("current version", currentVersion);
+		const auto compareResult = Compare(currentVersion, latestVersion, 3);
 
-		if (latestVersion.size() != currentVersion.size())
-			return CheckResult::Error;
-
-		return std::ranges::lexicographical_compare(currentVersion, latestVersion) ? CheckResult::NeedUpdate
-		     : std::ranges::lexicographical_compare(latestVersion, currentVersion) ? CheckResult::MoreActual
-		                                                                           : CheckResult::Actual;
+		return compareResult < 0 ? CheckResultInternal::NeedUpdate : compareResult > 0 ? CheckResultInternal::MoreActual : CheckResultInternal::Actual;
 	}
 
 private:
-	void ShowMessage(const bool force, const CheckResult checkResult)
+	void ShowMessage(const bool force, const CheckResultInternal checkResult)
 	{
 		QString message;
+		auto    result = CheckResult::Actual;
 		switch (checkResult)
 		{
-			case CheckResult::NeedUpdate:
+			case CheckResultInternal::NeedUpdate:
 				PLOGI << "need update";
 				return ShowUpdateMessage();
 
-			case CheckResult::Error:
+			case CheckResultInternal::Error:
 				PLOGI << "check error";
 				message = Tr(CHECK_FAILED);
+				result  = CheckResult::Error;
 				break;
 
-			case CheckResult::Discard:
+			case CheckResultInternal::Discard:
 				PLOGI << "update discarded";
-				return m_callback();
+				return m_callback(CheckResult::Discarded);
 
-			case CheckResult::Actual:
+			case CheckResultInternal::Actual:
 				PLOGI << "version actual";
 				message = Tr(VERSION_ACTUAL).arg(PRODUCT_VERSION);
 				break;
 
-			case CheckResult::MoreActual:
+			case CheckResultInternal::MoreActual:
 				PLOGI << "miracle happened";
 				message = Tr(VERSION_MIRACLE).arg(m_nameSplitted.back()).arg(PRODUCT_VERSION);
+				result  = CheckResult::MoreActual;
 				break;
 		}
 
 		if (force)
 			m_uiFactory->ShowInfo(message);
 
-		m_callback();
+		m_callback(result);
 	}
 
 	void ShowUpdateMessage()
 	{
-		const auto& installer = Util::GetInstallerDescription();
+		const auto& installer = m_application->GetInstallerDescription();
 
 		std::vector<std::pair<QMessageBox::ButtonRole, QString>> buttons;
 		if (!m_release.assets.empty() && !m_release.assets.front().browser_download_url.isEmpty())
@@ -265,19 +244,16 @@ private:
 			case QMessageBox::ActionRole:
 				m_settings->Set(DISCARDED_UPDATE_KEY, static_cast<qlonglong>(m_release.id));
 				break;
-			case QMessageBox::RejectRole:
-			case QMessageBox::NoRole:
-				break;
 			default:
-				assert(false && "unexpected case");
+				break;
 		}
 
-		m_callback();
+		m_callback(CheckResult::Skipped);
 	}
 
 	void Download(const bool silent = false)
 	{
-		const auto installer = Util::GetInstallerDescription();
+		const auto installer = m_application->GetInstallerDescription();
 		const auto it        = std::ranges::find_if(m_release.assets, [this, installer](const Asset& asset) {
 			if (asset.browser_download_url.isEmpty() || !asset.name.startsWith(PRODUCT_ID, Qt::CaseInsensitive) || !asset.name.contains(m_platformUtilProvider->GetPlatformName()))
 				return false;
@@ -288,34 +264,35 @@ private:
 		if (it == m_release.assets.end())
 		{
 			if (m_uiFactory->ShowWarning(Tr(INSTALLER_NOT_FOUND), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes)
-				QDesktopServices::openUrl(m_release.html_url);
-			return m_callback();
+				std::ignore = m_desktopServices->OpenUrl(m_release.html_url);
+			return m_callback(CheckResult::NotFound);
 		}
 
-		auto downloader     = std::make_shared<Network::Downloader>();
-		auto downloadFolder = silent ? QStandardPaths::writableLocation(QStandardPaths::TempLocation) : m_uiFactory->GetExistingDirectory(DIALOG_KEY, Tr(INSTALLER_FOLDER));
+		auto downloadFolder = silent ? m_application->GetTemporaryDir() : m_uiFactory->GetExistingDirectory(DIALOG_KEY, Tr(INSTALLER_FOLDER));
 		if (downloadFolder.isEmpty())
-			return m_callback();
+			return m_callback(CheckResult::NotSaved);
 
-		auto downloadFileName = QString("%1/%2").arg(downloadFolder, it->name);
-		auto file             = std::make_shared<QFile>(downloadFileName);
+		auto            downloadFileName = QString("%1/%2").arg(downloadFolder, it->name);
+		std::shared_ptr file             = m_fileSystemController->Create(downloadFileName);
 		if (!file->open(QIODevice::WriteOnly))
 		{
 			PLOGE << "Cannot write to " << downloadFileName;
-			return m_uiFactory->ShowError(Tr(CANNOT_OPEN_WRITE));
+			m_uiFactory->ShowError(Tr(CANNOT_OPEN_WRITE));
+			return m_callback(CheckResult::CannotSave);
 		}
 
-		downloader->Download(
+		m_downloader->Download(
 			it->browser_download_url,
 			*file,
-			[this, silent, downloader, installer, file, downloadFolder = std::move(downloadFolder), downloadFileName = std::move(downloadFileName)](size_t, const int code, const QString& error) mutable {
+			[this, silent, installer, file, downloadFolder = std::move(downloadFolder), downloadFileName = std::move(downloadFileName)](size_t, const int code, const QString& error) mutable {
 				file->close();
 				file.reset();
 				if (code != 0)
 				{
-					QFile::remove(downloadFileName);
+					std::ignore = m_fileSystemController->Remove(downloadFileName);
 					if (!error.isEmpty())
-						(void)m_uiFactory->ShowWarning(error);
+						std::ignore = m_uiFactory->ShowWarning(error);
+					return m_callback(CheckResult::DownloadCancelled);
 				}
 
 				const auto startInstaller =
@@ -326,23 +303,37 @@ private:
 				QTimer::singleShot(
 					0,
 					&m_timerContext,
-					[uiFactory        = m_uiFactory,
-					 downloadFolder   = std::move(downloadFolder),
-					 downloadFileName = std::move(downloadFileName),
-					 downloader       = std::move(downloader),
-					 callback         = std::move(m_callback),
+					[uiFactory            = m_uiFactory,
+					 desktopServices      = m_desktopServices,
+					 logicFactory         = ILogicFactory::Lock(m_logicFactory),
+					 application          = m_application,
+					 fileSystemController = m_fileSystemController,
+					 downloadFolder       = std::move(downloadFolder),
+					 downloadFileName     = std::move(downloadFileName),
+					 callback             = std::move(m_callback),
 					 installer,
 					 startInstaller,
-					 silent]() mutable {
-						downloader.reset();
-						callback();
-						if (startInstaller
-				            && (installer.type == Util::InstallerType::exe   ? QProcess::startDetached(downloadFileName, QStringList {})
-				                : installer.type == Util::InstallerType::wix ? (silent ? ReinstallMsi(downloadFileName) : QDesktopServices::openUrl(QUrl::fromLocalFile(downloadFolder)))
-				                                                             : (assert(false), false)))
-							return QCoreApplication::exit();
+					 silent] {
+						if (!startInstaller)
+						{
+							callback(CheckResult::Downloaded);
+						}
+						else if (
+							installer.type == Util::InstallerType::exe ? logicFactory->StartDetachedProcess(downloadFileName, QStringList {})
+							: installer.type == Util::InstallerType::wix
+							    ? (silent ? ReinstallMsi(*application, *fileSystemController, *desktopServices, downloadFileName) : desktopServices->OpenUrl(QUrl::fromLocalFile(downloadFolder)))
+							    : (assert(false), false)
+						)
+						{
+							callback(CheckResult::Installed);
+							return application->AppExit();
+						}
+						else
+						{
+							callback(CheckResult::InstallFailed);
+						}
 
-						QDesktopServices::openUrl(QUrl::fromLocalFile(downloadFolder));
+						desktopServices->OpenUrl(QUrl::fromLocalFile(downloadFolder));
 					}
 				);
 			},
@@ -363,7 +354,11 @@ private:
 private:
 	std::weak_ptr<const ILogicFactory>                      m_logicFactory;
 	std::shared_ptr<const Platform::IPlatformUtilProvider>  m_platformUtilProvider;
+	std::shared_ptr<const Util::IApplication>               m_application;
 	std::shared_ptr<const Util::IUiFactory>                 m_uiFactory;
+	std::shared_ptr<const IDesktopServices>                 m_desktopServices;
+	std::shared_ptr<const IFileSystemController>            m_fileSystemController;
+	std::shared_ptr<Network::IDownloader>                   m_downloader;
 	PropagateConstPtr<ISettings, std::shared_ptr>           m_settings;
 	PropagateConstPtr<IProgressController, std::shared_ptr> m_progressController;
 	Callback                                                m_callback;
@@ -375,11 +370,27 @@ private:
 UpdateChecker::UpdateChecker(
 	const std::shared_ptr<const ILogicFactory>&            logicFactory,
 	std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider,
+	std::shared_ptr<const Util::IApplication>              application,
 	std::shared_ptr<const Util::IUiFactory>                uiFactory,
+	std::shared_ptr<const IDesktopServices>                desktopServices,
+	std::shared_ptr<const IFileSystemController>           fileSystemController,
+	std::shared_ptr<Network::IDownloader>                  downloader,
 	std::shared_ptr<ISettings>                             settings,
 	std::shared_ptr<IMainProgressController>               progressController
 )
-	: m_impl(std::make_shared<Impl>(logicFactory, std::move(platformUtilProvider), std::move(uiFactory), std::move(settings), std::move(progressController)))
+	: m_impl(
+		  std::make_shared<Impl>(
+			  logicFactory,
+			  std::move(platformUtilProvider),
+			  std::move(application),
+			  std::move(uiFactory),
+			  std::move(desktopServices),
+			  std::move(fileSystemController),
+			  std::move(downloader),
+			  std::move(settings),
+			  std::move(progressController)
+		  )
+	  )
 {
 	PLOGV << "UpdateChecker created";
 }

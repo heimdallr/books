@@ -10,6 +10,7 @@
 
 #include "interface/constants/Enums.h"
 
+#include "network/rest/connection/IConnection.h"
 #include "util/BookUtil.h"
 #include "util/executor/factory.h"
 
@@ -23,6 +24,12 @@ class QTemporaryDir;
 namespace HomeCompa {
 
 class ISettings;
+
+}
+
+namespace HomeCompa::RestAPI {
+
+struct IConnection;
 
 }
 
@@ -81,9 +88,12 @@ public:
 	[[nodiscard]] virtual std::shared_ptr<Zip::ProgressCallback>           CreateZipProgressCallback(std::shared_ptr<class IProgressController> progressController) const                             = 0;
 	[[nodiscard]] virtual std::shared_ptr<ITemporaryDir>                   CreateTemporaryDir(bool singleInstance = false) const                                                                      = 0;
 	[[nodiscard]] virtual std::shared_ptr<ITemporaryDir>                   CreateTemporaryDir(const QString& path) const                                                                              = 0;
+	[[nodiscard]] virtual std::unique_ptr<RestAPI::IConnection>            CreateRestAPIConnection(std::string address, RestAPI::IConnection::Headers headers = {}) const                             = 0;
 	[[nodiscard]] virtual Util::ExtractedBooks                             GetExtractedBooks(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList = {}) const     = 0;
 	[[nodiscard]] virtual Util::ExtractedBook                              GetCurrentExtractedBook() const                                                                                            = 0;
-	virtual bool StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent = nullptr) const                                           = 0;
+
+	virtual bool StartDetachedProcess(const QString& process, const QStringList& args) const                                                                = 0;
+	virtual bool StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent = nullptr) const = 0;
 
 	virtual void FindBook(NavigationMode navigationMode, const QString& navigationId = {}, long long bookId = -1) const = 0;
 

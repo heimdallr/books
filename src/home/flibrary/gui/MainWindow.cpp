@@ -763,7 +763,7 @@ private:
 		m_menuCustomizer->SetToolbarController(toolbarController);
 
 		const auto getProductName = [] {
-			return QString("%1 %2 %3").arg(PRODUCT_ID, PRODUCT_VERSION, Util::GetInstallerDescription().name);
+			return QString("%1 %2 %3").arg(PRODUCT_ID, PRODUCT_VERSION, Util::AbstractApplication::Create()->GetInstallerDescription().name);
 		};
 
 		m_self.setWindowTitle(getProductName());
@@ -1787,7 +1787,7 @@ private:
 	void CheckForUpdates(const bool force) const
 	{
 		auto updateChecker = ILogicFactory::Lock(m_logicFactory)->CreateUpdateChecker();
-		updateChecker->CheckForUpdate(force, [updateChecker]() mutable {
+		updateChecker->CheckForUpdate(force, [updateChecker](const auto) mutable {
 			updateChecker.reset();
 		});
 	}
