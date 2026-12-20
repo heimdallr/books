@@ -62,7 +62,7 @@ void DataItem::SetChildren(std::vector<Ptr> children) noexcept
 	m_children = std::move(children);
 	for (auto&& [child, index] : std::views::zip(m_children, std::views::iota(0)))
 	{
-		auto* typedChild = child->To<DataItem>();
+		auto* typedChild     = child->To<DataItem>();
 		typedChild->m_parent = this;
 		typedChild->m_row    = index;
 	}

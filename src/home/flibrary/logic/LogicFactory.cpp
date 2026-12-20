@@ -1,8 +1,8 @@
 #include "LogicFactory.h"
 
+#include <QCoreApplication>
 #include <QProcess>
 #include <QTemporaryDir>
-#include <QCoreApplication>
 
 #include "fnd/FindPair.h"
 #include "fnd/Settings.h"

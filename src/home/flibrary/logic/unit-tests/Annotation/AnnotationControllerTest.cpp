@@ -136,7 +136,7 @@ TEST_F(AnnotationControllerTest, BookLookupFinishedAfterDestruction)
 	RunDatabaseTask(0)(0);
 }
 
-TEST_F(AnnotationControllerTest, ArchiveParseFinishedAfterDestruction)
+TEST_F(AnnotationControllerTest, ArchiveParseFinishAfterDestruction)
 {
 	controller->SetCurrentBookId(bookId, true);
 	ASSERT_EQ(tasks.size(), 1);
@@ -147,7 +147,7 @@ TEST_F(AnnotationControllerTest, ArchiveParseFinishedAfterDestruction)
 	DeliverQueuedResults();
 }
 
-TEST_F(AnnotationControllerTest, DatabaseReadFinishedAfterDestruction)
+TEST_F(AnnotationControllerTest, DatabaseReadFinishAfterDestruction)
 {
 	controller->SetNavigationMode(NavigationMode::Authors);
 	controller->SetCurrentBookId(bookId, true);
@@ -176,7 +176,7 @@ TEST_F(AnnotationControllerTest, DatabaseReadFinishedAfterDestruction)
 	writableTasks.front().task(historyDatabase)(0);
 }
 
-TEST_F(AnnotationControllerTest, ArchiveParserDoesNotKeepTheLogicFactory)
+TEST_F(AnnotationControllerTest, ArchiveParserNotKeepLogicFactory)
 {
 	auto                logicFactory = di->Resolve<ILogicFactory>();
 	const std::weak_ptr logicFactoryWeak { logicFactory };
@@ -187,7 +187,7 @@ TEST_F(AnnotationControllerTest, ArchiveParserDoesNotKeepTheLogicFactory)
 	EXPECT_TRUE(logicFactoryWeak.expired());
 }
 
-TEST_F(AnnotationControllerTest, DestructionWaitsForTheArchiveTask)
+TEST_F(AnnotationControllerTest, DestructionWaitsForArchiveTask)
 {
 	std::promise<void> taskStarted;
 	std::promise<void> release;

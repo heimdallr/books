@@ -1,4 +1,5 @@
 rem @echo off
+chcp 65001 > nul
 
 set QT_MAJOR_VERSION=6
 set PLATFORM=x86_64

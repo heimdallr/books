@@ -882,7 +882,7 @@ struct BooksContextMenuProviderTest2<ActionTag<BooksMenuAction::HashCompare>> : 
 
 			auto bookHasher = std::make_shared<testing::StrictMock<Util::Test::MockBookHasher>>();
 			EXPECT_CALL(*bookHasher, GetHash(testing::Matcher<const QString&>(testing::_), testing::_, testing::_)).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2" }));
-			EXPECT_CALL(*bookHasher, Deserialize).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2", .cover = {.hash = "hash"} }));
+			EXPECT_CALL(*bookHasher, Deserialize).WillOnce(testing::Return(Util::BookHashItem { .folder = "folder", .file = "file.fb2", .cover = { .hash = "hash" } }));
 			EXPECT_CALL(*bookHasher, Compare).WillOnce(testing::Return(QStringList {}));
 			EXPECT_CALL(*m_LogicFactory, CreateBookHasher).WillOnce(testing::Return(std::move(bookHasher)));
 

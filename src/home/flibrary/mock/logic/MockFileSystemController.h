@@ -14,6 +14,7 @@ public:
 public: // QIODevice
 	MOCK_METHOD(qint64, readData, (char* data, qint64 maxlen), (override));
 	MOCK_METHOD(qint64, writeData, (const char* data, qint64 len), (override));
+
 	bool open(const QIODevice::OpenMode mode) override
 	{
 		return DoOpen(mode) && QIODevice::open(mode);

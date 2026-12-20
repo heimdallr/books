@@ -254,7 +254,7 @@ struct ReaderController::Impl
 				return {};
 			}
 
-			const auto subZip = zipFactory->ReadStream(stream->GetStream());
+			const auto  subZip   = zipFactory->ReadStream(stream->GetStream());
 			auto        fileList = subZip->GetFileNameList();
 			QStringList filesWithReader;
 			std::ranges::transform(fileList, fileList.begin(), [&](const auto& archiveFileName) {

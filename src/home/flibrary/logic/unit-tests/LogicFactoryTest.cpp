@@ -1,6 +1,7 @@
+#include <mock/logic/MockLogicFactory.h>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <mock/logic/MockLogicFactory.h>
 
 #include "database/interface/IDatabase.h"
 

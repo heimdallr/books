@@ -7,10 +7,6 @@ set start_time=%DATE% %TIME%
 call src\ext\scripts\batch\check_executable.bat cmake
 if NOT [%ERRORLEVEL%]==[0] goto end
 
-set tee_name=tee.exe
-call src\ext\scripts\batch\check_executable.bat %tee_name%
-if NOT [%ERRORLEVEL%]==[0] goto end
-
 mkdir %BUILD_DIR%
 del %BUILD_DIR%\*.slnx
 
@@ -26,7 +22,9 @@ if %QT_MAJOR_VERSION%==5 (
 set VSLANG=1033
 set PreferredUILang=en-US
 set DOTNET_CLI_UI_LANGUAGE=en-US
+set run=%~dp0src\ext\scripts\batch\run_log.bat
 
+call %run% "%BUILD_DIR%\configure.log" ^
 cmake -B %BUILD_DIR% ^
 --no-warn-unused-cli ^
 -DPLATFORM=%PLATFORM% ^
@@ -35,7 +33,7 @@ cmake -B %BUILD_DIR% ^
 -DQt%QT_MAJOR_VERSION%_DIR=%QT_DIR% ^
 -DCPACK_GENERATOR=WIX ^
 %* ^
--G "Visual Studio 18 2026" -T v145 -A x64 %~dp0 2>&1 | %tee_name% %BUILD_DIR%\configure.log
+-G "Visual Studio 18 2026" -T v145 -A x64
 
 echo -- Start: %start_time%
 echo -- Stop:  %DATE% %TIME%

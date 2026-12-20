@@ -71,7 +71,7 @@ constexpr std::pair<IJokeRequesterFactory::Implementation, std::tuple<const char
 
 struct JokeRequesterFactory::Impl
 {
-	Hypodermic::Container&               container;
+	Hypodermic::Container&                container;
 	std::shared_ptr<Network::IDownloader> downloader;
 };
 

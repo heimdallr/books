@@ -28,7 +28,7 @@ public:
 private: // IJokeRequesterFactory
 	[[nodiscard]] std::vector<ImplementationDescription> GetImplementations() const override;
 	[[nodiscard]] std::shared_ptr<IJokeRequester>        Create(Implementation impl) const override;
-	[[nodiscard]] std::shared_ptr<Network::IDownloader>   GetDownloader() const override;
+	[[nodiscard]] std::shared_ptr<Network::IDownloader>  GetDownloader() const override;
 
 private:
 	struct Impl;
