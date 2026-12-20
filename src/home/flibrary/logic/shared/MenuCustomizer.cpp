@@ -23,7 +23,6 @@ namespace {
 
 constexpr auto CONTEXT     = "HotkeyManager";
 constexpr auto CANNOT_OPEN = QT_TRANSLATE_NOOP("HotkeyManager", "Cannot open '%1'");
-constexpr auto FILE_EMPTY  = QT_TRANSLATE_NOOP("HotkeyManager", "File %1 is empty");
 constexpr auto BAD_IMAGE   = QT_TRANSLATE_NOOP("HotkeyManager", "Image %1 probably corrupted");
 
 constexpr auto MENU_CUSTOM_ROOT = "ui/MenuCustomization";
@@ -54,9 +53,15 @@ class MenuCustomizer::Impl final
 	};
 
 public:
-	explicit Impl(std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
+	explicit Impl(
+		std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider,
+		std::shared_ptr<const IUiFactory>            uiFactory,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<ISettings>                   settings
+	)
 		: m_parentWidgetProvider { std::move(parentWidgetProvider) }
 		, m_uiFactory { std::move(uiFactory) }
+		, m_fileSystemController { std::move(fileSystemController) }
 		, m_settings { std::move(settings) }
 	{
 	}
@@ -226,17 +231,12 @@ public:
 		if (it == m_actions.end())
 			return {};
 
-		assert(it->second->GetItem()->GetData(SettingsItem::Column::Key) == key);
 		if (path.isEmpty())
 			return it->second->SetIcon(*m_settings), std::expected<void, QString> {};
 
-		QFile file(path);
-		if (!file.open(QIODevice::ReadOnly))
-			return std::unexpected(Tr(CANNOT_OPEN).arg(path));
-
-		const auto bytes = file.readAll();
+		const auto bytes = m_fileSystemController->Read(path);
 		if (bytes.isEmpty())
-			return std::unexpected(Tr(FILE_EMPTY).arg(path));
+			return std::unexpected(Tr(CANNOT_OPEN).arg(path));
 
 		if (const auto icon = m_uiFactory->CreateIcon(bytes))
 			return it->second->SetIcon(*m_settings, QVariant::fromValue(*icon), bytes), std::expected<void, QString> {};
@@ -455,6 +455,7 @@ private:
 private:
 	std::shared_ptr<const IParentWidgetProvider>  m_parentWidgetProvider;
 	std::shared_ptr<const IUiFactory>             m_uiFactory;
+	std::shared_ptr<const IFileSystemController>  m_fileSystemController;
 	PropagateConstPtr<ISettings, std::shared_ptr> m_settings;
 
 	IDataItem::Ptr m_root { SettingsItem::Create() };
@@ -466,8 +467,13 @@ private:
 	propagate_const<IToolbarController*> m_toolbarController;
 };
 
-MenuCustomizer::MenuCustomizer(std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
-	: m_impl(std::move(parentWidgetProvider), std::move(uiFactory), std::move(settings))
+MenuCustomizer::MenuCustomizer(
+	std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider,
+	std::shared_ptr<const IUiFactory>            uiFactory,
+	std::shared_ptr<const IFileSystemController> fileSystemController,
+	std::shared_ptr<ISettings>                   settings
+)
+	: m_impl(std::move(parentWidgetProvider), std::move(uiFactory), std::move(fileSystemController), std::move(settings))
 {
 }
 

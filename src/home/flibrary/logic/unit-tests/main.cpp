@@ -1,4 +1,4 @@
-#include <QCoreApplication>
+#include <QApplication>
 
 #include <gtest/gtest.h>
 
@@ -6,7 +6,11 @@
 
 int main(int argc, char* argv[])
 {
-	QCoreApplication                        app(argc, argv);
+#ifdef Q_OS_LINUX
+	qputenv("QT_QPA_PLATFORM", "offscreen");
+#endif
+
+	QApplication                            app(argc, argv);
 	HomeCompa::Util::XMLPlatformInitializer xmlPlatformInitializer;
 
 	testing::InitGoogleTest(&argc, argv);

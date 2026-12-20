@@ -2843,10 +2843,6 @@ Try again?</source>
         <translation>Не вдається відкрити %1</translation>
     </message>
     <message>
-        <source>File %1 is empty</source>
-        <translation>Файл %1 порожній</translation>
-    </message>
-    <message>
         <source>Image %1 probably corrupted</source>
         <translation>Зображення %1, ймовірно, пошкоджене</translation>
     </message>

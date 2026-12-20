@@ -2829,10 +2829,6 @@ Try again?</source>
         <translation></translation>
     </message>
     <message>
-        <source>File %1 is empty</source>
-        <translation></translation>
-    </message>
-    <message>
         <source>Image %1 probably corrupted</source>
         <translation></translation>
     </message>

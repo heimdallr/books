@@ -38,7 +38,7 @@ AddGTest(logic
 		"${CMAKE_CURRENT_LIST_DIR}/Collection/CollectionImpl.cpp"
 	LINK_LIBRARIES
 		Boost::headers
-		Qt${QT_MAJOR_VERSION}::Gui
+		Qt${QT_MAJOR_VERSION}::Widgets
 	LINK_TARGETS
 		flint
 		fnd

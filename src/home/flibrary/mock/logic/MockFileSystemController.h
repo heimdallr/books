@@ -2,6 +2,8 @@
 
 #include <gmock/gmock.h>
 
+#include <QIODevice>
+
 #include "interface/logic/IFileSystemController.h"
 
 namespace HomeCompa::Flibrary::Test {
