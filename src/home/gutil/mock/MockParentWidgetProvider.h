@@ -4,7 +4,7 @@
 
 #include "gutil/interface/IParentWidgetProvider.h"
 
-namespace HomeCompa::Util::Test {
+namespace HomeCompa::Test {
 
 class MockParentWidgetProvider : public IParentWidgetProvider
 {

@@ -135,7 +135,6 @@ TEST(LogicFactoryTestStatic, FillScriptTemplate)
 namespace LogicFactoryTest {
 
 using namespace HomeCompa::DB::Test;
-using namespace HomeCompa::Util::Test;
 using namespace HomeCompa::Flibrary::Test;
 using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
