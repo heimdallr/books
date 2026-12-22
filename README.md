@@ -9,6 +9,9 @@
 [![macOS](https://img.shields.io/badge/-macOS-000000.svg?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Cross-platform builds](https://github.com/heimdallr/books/actions/workflows/build.yml/badge.svg)](https://github.com/heimdallr/books/actions/workflows/build.yml)
 [![codecov](https://codecov.io/gh/heimdallr/books/graph/badge.svg)](https://codecov.io/gh/heimdallr/books)
+<img width="20" src="https://codecov.io/gh/heimdallr/books/graphs/tree.svg?token=0AAEKVBSIL" />
+
+<hr>
 
 # FLibrary - каталогизатор электронной библиотеки
 
