@@ -32,11 +32,14 @@ struct CollectionContent
 	long long authorId;
 	long long seriesId;
 	QString   genreCode;
+	long long keywordId;
 
 	QString bookTitle;
 	QString authorTitle;
 	QString seriesTitle;
 	QString genreTitle;
+	QString keywordTitle;
+	QString language;
 };
 
 UNIT_TEST_UTIL_EXPORT CollectionContent GetCollectionContent(DB::IDatabase& db);

@@ -47,17 +47,18 @@ CollectionContent GetCollectionContent(DB::IDatabase& db)
 {
 	const auto query = db.CreateQuery(
 		R"(
-select b.BookID, al.AuthorID, sl.SeriesID, gl.GenreCode
-, b.Title, )" FLIBRARY_SQL_FULL_AUTHOR_NAME R"(, s.SeriesTitle, g.FB2Code
+select b.BookID, al.AuthorID, sl.SeriesID, gl.GenreCode, kl.KeywordID
+, b.Title, )" FLIBRARY_SQL_FULL_AUTHOR_NAME R"(, s.SeriesTitle, g.FB2Code, k.KeywordTitle, b.Lang
 from Books b 
 join Author_List al on al.BookID = b.BookID join Authors a on a.AuthorID = al.AuthorID
 join Series_List sl on sl.BookID = b.BookID join Series s on s.SeriesID = sl.SeriesID
 join Genre_List gl on gl.BookID = b.BookID join Genres g on g.GenreCode = gl.GenreCode
+join Keyword_List kl on kl.BookID = b.BookID join Keywords k on k.KeywordID = kl.KeywordID
 )"
 	);
 	query->Execute();
 	assert(!query->Eof());
-	return std::make_from_tuple<CollectionContent>(query->Get<long long, long long, long long, QString, QString, QString, QString, QString>());
+	return std::make_from_tuple<CollectionContent>(query->Get<long long, long long, long long, QString, long long, QString, QString, QString, QString, QString, QString>());
 }
 
 template <Details::ExportedDatabaseType T>

@@ -6,6 +6,15 @@
 
 namespace HomeCompa::Flibrary::Test {
 
+class MockFilterProviderObserver : public IFilterProvider::IObserver
+{
+public: // IFilterProvider::IObserver
+	MOCK_METHOD(void, OnFilterEnabledChanged, (), (override));
+	MOCK_METHOD(void, OnFilterNavigationChanged, (NavigationMode), (override));
+	MOCK_METHOD(void, OnFilterBooksChanged, (), (override));
+	MOCK_METHOD(void, OnFilterFlagsAccumulationModeChanged, (), (override));
+};
+
 class MockFilterProvider : public IFilterProvider
 {
 public: // IFilterProvider

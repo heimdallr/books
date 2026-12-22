@@ -154,11 +154,8 @@ void FilterController::Apply()
 {
 	m_impl->databaseProvider->ExecuteWritable({ "Apply filter", [this, changes = std::move(m_impl->changes)](DB::IDatabaseWritable& db) {
 												   std::vector<NavigationMode> changed;
-												   for (size_t index = 0; auto& change : changes)
+												   for (auto&& [change, index] : std::views::zip(changes, std::views::iota(0)))
 												   {
-													   const ScopedCall indexGuard([&] {
-														   ++index;
-													   });
 													   if (change.empty())
 														   continue;
 
@@ -175,7 +172,6 @@ void FilterController::Apply()
 														   description.commandBinder(*command, 1, id);
 														   command->Execute();
 													   }
-
 													   tr->Commit();
 												   }
 												   return [this, changed = std::move(changed)](size_t) {
