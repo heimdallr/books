@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QModelIndex>
+
 #include <gmock/gmock.h>
 
 #include "interface/logic/IModelProvider.h"

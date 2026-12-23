@@ -240,7 +240,7 @@ TEST_F(LogicFactoryTest, GetTreeViewControllerBooks)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Books));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Books));
 }
@@ -530,7 +530,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBookEmpty)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	const auto book = logicFactory->GetCurrentExtractedBook();
 	EXPECT_EQ(book.id, 0);
 }
@@ -540,8 +540,8 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
-	const auto bookTreeViewcontroller = logicFactory->GetTreeViewController(ItemType::Books);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
+	const auto bookTreeViewController = logicFactory->GetTreeViewController(ItemType::Books);
 
 	testing::StrictMock<MockAbstractItemModel> model;
 	EXPECT_CALL(model, setData).WillOnce([&](const QModelIndex&, const QVariant& value, int) {
@@ -584,7 +584,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 	testing::StrictMock<MockTreeViewControllerObserver> observer;
 	EXPECT_CALL(observer, GetModel).WillOnce(testing::Return(&model));
 	EXPECT_CALL(observer, GetCurrentIndex).WillOnce(testing::Return(model.CreateIndex(0, 0)));
-	bookTreeViewcontroller->RegisterObserver(&observer);
+	bookTreeViewController->RegisterObserver(&observer);
 
 	const auto getQuery = [&] {
 		auto query = CreateQuery();
@@ -631,7 +631,7 @@ TEST_F(LogicFactoryTest, FindBook2)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	const auto bookTreeViewController = logicFactory->GetTreeViewController(ItemType::Books);
 	EXPECT_TRUE(!!bookTreeViewController);
 
