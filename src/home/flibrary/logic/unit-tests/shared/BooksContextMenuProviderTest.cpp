@@ -6,6 +6,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include "database/interface/ITransaction.h"
+
 #include "interface/constants/ModelRole.h"
 #include "interface/constants/ProductConstant.h"
 #include "interface/constants/SettingsConstant.h"
@@ -192,6 +194,49 @@ struct BooksContextMenuProviderTest : testing::Test
 		EXPECT_TRUE(called);
 	}
 };
+
+namespace GroupMenu {
+
+struct BooksContextMenuProviderTest0
+    : BooksContextMenuProviderTest
+    , testing::WithParamInterface<size_t>
+{
+	const std::vector<long long> parameters { -1, collectionContent.bookId, collectionContent.authorId, collectionContent.seriesId, collectionContent.keywordId };
+};
+
+INSTANTIATE_TEST_SUITE_P(BooksContextMenuProviderTests0, BooksContextMenuProviderTest0, testing::Range(size_t { 0 }, size_t { 5 }));
+
+TEST_P(BooksContextMenuProviderTest0, GroupMenu)
+{
+	const auto tr = databaseWritable->CreateTransaction();
+	tr->CreateCommand("insert into Groups_User(GroupID, Title) values(1, 'GroupTitle')")->Execute();
+	if (const auto& parameter = parameters[GetParam()]; parameter > 0)
+		tr->CreateCommand("insert into Groups_List_User(GroupID, ObjectID) values(1, ?)")->Execute(parameter);
+	tr->Commit();
+
+	IScriptController::Scripts scripts;
+	EXPECT_CALL(*this->m_ScriptController, GetScripts).WillOnce(testing::ReturnRef(scripts));
+	EXPECT_CALL(*this->m_DatabaseProvider, Execute).WillOnce([this](auto&& task, int) {
+		task.task (*this->database)(0);
+		return 0;
+	});
+
+	const auto index = this->model.CreateIndex(0, 0);
+	EXPECT_CALL(this->model, data(testing::_, Role::Id)).WillOnce(testing::Return(collectionContent.bookId));
+	EXPECT_CALL(this->model, data(testing::_, Role::Type)).WillOnce(testing::Return(QVariant::fromValue(ItemType::Books)));
+	EXPECT_CALL(this->model, data(testing::_, Role::IsRemoved)).WillOnce(testing::Return(false));
+
+	bool       called = false;
+	const auto test   = [&] {
+		this->provider->Request(index, Options::None, [&](const IDataItem::Ptr& /*menuItem*/, const std::set<QString>& /*ids*/) {
+			called = true;
+		});
+	};
+	EXPECT_NO_THROW(test());
+	EXPECT_TRUE(called);
+}
+
+} // namespace GroupMenu
 
 namespace TreeMenu {
 
@@ -1055,8 +1100,7 @@ TYPED_TEST(BooksContextMenuProviderTest3, Request)
 
 	EXPECT_CALL(*this->m_ScriptController, GetScripts).WillOnce(testing::ReturnRef(scripts));
 	EXPECT_CALL(*this->m_DatabaseProvider, Execute).WillOnce([this](auto&& task, int) {
-		auto result = task.task(*this->database);
-		result(0);
+		task.task (*this->database)(0);
 		return 0;
 	});
 

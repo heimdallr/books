@@ -66,7 +66,7 @@ left join Groups_List_User_View gw on gw.GroupID = g.GroupID and gw.BookID = :id
 		};
 
 		const auto query = db.CreateQuery(GROUPS_QUERY);
-		query->Bind(":id", id.toInt());
+		query->Bind(":id", id.toLongLong());
 		query->ForEach(createMenuItem);
 	}
 
