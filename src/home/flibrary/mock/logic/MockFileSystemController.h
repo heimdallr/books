@@ -1,8 +1,8 @@
 #pragma once
 
-#include <gmock/gmock.h>
-
 #include <QIODevice>
+
+#include <gmock/gmock.h>
 
 #include "interface/logic/IFileSystemController.h"
 

@@ -46,10 +46,6 @@ struct ImageViewerControllerControllerTest : testing::Test
 
 #undef IMAGE_VIEWER_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO
 
-	//	std::shared_ptr<DB::IDatabaseWritable> databaseWritable { CreateDatabase<DB::IDatabaseWritable>() };
-	//	std::shared_ptr<DB::IDatabase>         database { CreateDatabase<DB::IDatabase>() };
-	//	CollectionContent                      collectionContent { GetCollectionContent(*database) };
-
 	testing::StrictMock<MockImageViewerControllerObserver> observer;
 
 	std::shared_ptr<IImageViewerController> controller;

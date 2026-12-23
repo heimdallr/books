@@ -7,6 +7,7 @@
 #include "interface/logic/ICollectionProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 #include "interface/logic/ILibRateProvider.h"
+#include "interface/logic/IZipFactory.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -30,7 +31,8 @@ public:
 	LibRateProviderDouble(
 		const std::shared_ptr<const ISettings>&           settings,
 		const std::shared_ptr<const ICollectionProvider>& collectionProvider,
-		const std::shared_ptr<const IDatabaseProvider>&   databaseProvider
+		const std::shared_ptr<const IDatabaseProvider>&   databaseProvider,
+		const std::shared_ptr<const IZipFactory>&         zipFactory
 	);
 	~LibRateProviderDouble() override;
 
