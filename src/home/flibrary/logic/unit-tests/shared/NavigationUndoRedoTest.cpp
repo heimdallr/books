@@ -19,20 +19,9 @@ using namespace HomeCompa;
 
 struct NavigationUndoRedoTest : testing::Test
 {
-#define NAVIGATION_UNDO_REDO_TEST_MOCK_ITEMS_X_MACRO(X)
-
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	NAVIGATION_UNDO_REDO_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
-#undef MOCK_ITEM
-
-	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
+	DI di { [](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
-#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		NAVIGATION_UNDO_REDO_TEST_MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
-#undef REGISTER_MOCK_INSTANCE
 	} };
-
-#undef NAVIGATION_UNDO_REDO_TEST_MOCK_ITEMS_X_MACRO
 
 	testing::StrictMock<MockNavigationUndoRedoObserver> observer;
 	std::shared_ptr<INavigationUndoRedo> controller;

@@ -59,7 +59,7 @@ struct DataProviderTest : testing::Test
 
 	void SetUp() override
 	{
-		EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+		EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 
 		const auto query = database->CreateQuery(R"(
 select b.BookID, a.AuthorID, s.SeriesID, g.GenreCode, k.KeywordID, b.FileName||b.Ext, f.FolderTitle

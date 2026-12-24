@@ -4,9 +4,13 @@
 
 #include "interface/logic/IDatabaseProvider.h"
 
+#include "mock/MockObservable.h"
+
 namespace HomeCompa::Flibrary::Test {
 
-class MockDatabaseController : public IDatabaseController
+class MockDatabaseController
+    : virtual public IDatabaseController
+    , public MockObservable<IDatabaseController, IDatabaseProvider::IObserver>
 {
 public: // IDatabaseProvider
 	MOCK_METHOD(size_t, Execute, (Task<DB::IDatabase> && task, int priority), (const, override));
@@ -20,8 +24,6 @@ public: // IDatabaseProvider
 public: // IDatabaseController
 	MOCK_METHOD(void, Reset, (), (override));
 	MOCK_METHOD(void, EnableApplicationCursorChange, (bool value), (override));
-	MOCK_METHOD(void, RegisterObserver, (IObserver * observer), (override));
-	MOCK_METHOD(void, UnregisterObserver, (IObserver * observer), (override));
 };
 
 static_assert(!std::is_abstract_v<MockDatabaseController>, "MockDatabaseController is abstract!");

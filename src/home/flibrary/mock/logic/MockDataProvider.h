@@ -4,6 +4,8 @@
 
 #include "interface/logic/IDataProvider.h"
 
+#include "mock/MockObservable.h"
+
 namespace HomeCompa::Flibrary::Test {
 
 class MockBookInfoProviderObserver : public IBookInfoProvider::IObserver
@@ -27,7 +29,9 @@ public: // INavigationInfoProvider
 	MOCK_METHOD(void, RequestNavigation, (bool force), (const, override));
 };
 
-class MockBookInfoProvider : public IBookInfoProvider
+class MockBookInfoProvider
+    : virtual public IBookInfoProvider
+    , virtual public MockObservable<IBookInfoProvider, IBookInfoProvider::IObserver>
 {
 public: // IDataProviderDetails::IDataProvider
 	MOCK_METHOD(void, RequestBooks, (bool force), (const, override));
@@ -39,38 +43,6 @@ public: // IBookInfoProvider
 	MOCK_METHOD(void, SetBooksViewMode, (ViewMode viewMode), (override));
 	MOCK_METHOD(BookInfo, GetBookInfo, (long long id), (const, override));
 	MOCK_METHOD(void, RequestRoot, (), (override));
-
-	void RegisterObserver(IObserver* observer) override
-	{
-		DoRegisterObserver(observer);
-		m_observers.emplace(observer);
-	}
-
-	void UnregisterObserver(IObserver* observer) override
-	{
-		DoUnregisterObserver(observer);
-		m_observers.erase(observer);
-	}
-
-public:
-	MOCK_METHOD(void, DoRegisterObserver, (IObserver * observer), ());
-	MOCK_METHOD(void, DoUnregisterObserver, (IObserver * observer), ());
-
-	template <typename F, typename... ARGS>
-	void Perform(F function, ARGS&&... args) const
-	{
-		auto tuple = std::make_tuple(std::forward<ARGS>(args)...);
-		for (auto* const observer : m_observers)
-			std::apply(
-				[&](auto&&... tupleArgs) {
-					std::invoke(function, observer, tupleArgs...);
-				},
-				tuple
-			);
-	}
-
-private:
-	std::unordered_set<IObserver*> m_observers;
 };
 
 class MockAbstractDataProvider

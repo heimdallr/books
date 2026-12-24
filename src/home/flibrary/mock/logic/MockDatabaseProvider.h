@@ -6,6 +6,14 @@
 
 namespace HomeCompa::Flibrary::Test {
 
+class MockDatabaseProviderObserver : public IDatabaseProvider::IObserver
+{
+public: // IDatabaseProvider::IObserver
+	MOCK_METHOD(void, OnInsert, (std::string_view dbName, std::string_view tableName, int64_t rowId), (override));
+	MOCK_METHOD(void, OnUpdate, (std::string_view dbName, std::string_view tableName, int64_t rowId), (override));
+	MOCK_METHOD(void, OnDelete, (std::string_view dbName, std::string_view tableName, int64_t rowId), (override));
+};
+
 class MockDatabaseProvider : public IDatabaseProvider
 {
 public: // IDatabaseProvider
@@ -18,6 +26,7 @@ public: // IDatabaseProvider
 	MOCK_METHOD(void, SetSetting, (Key key, const QVariant& value), (const, override));
 };
 
+static_assert(!std::is_abstract_v<MockDatabaseProviderObserver>, "MockDatabaseProviderObserver is abstract!");
 static_assert(!std::is_abstract_v<MockDatabaseProvider>, "MockDatabaseProvider is abstract!");
 
 } // namespace HomeCompa::Flibrary::Test

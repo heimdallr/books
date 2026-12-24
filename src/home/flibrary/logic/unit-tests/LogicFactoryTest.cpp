@@ -229,7 +229,7 @@ TEST_F(LogicFactoryTest, GetTreeViewControllerFail)
 TEST_F(LogicFactoryTest, GetTreeViewControllerNavigation)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
@@ -606,7 +606,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 TEST_F(LogicFactoryTest, FindBook1)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
@@ -624,7 +624,7 @@ TEST_F(LogicFactoryTest, FindBook1)
 TEST_F(LogicFactoryTest, FindBook2)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
@@ -653,7 +653,7 @@ TEST_F(LogicFactoryTest, FindBook2)
 TEST_F(LogicFactoryTest, FindBook3)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
