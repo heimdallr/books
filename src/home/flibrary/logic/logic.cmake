@@ -4,6 +4,7 @@ AddTarget(logic	shared_lib
 		"${CMAKE_CURRENT_LIST_DIR}"
 	EXCLUDE_SOURCES
 		${CMAKE_CURRENT_LIST_DIR}/unit-tests
+		${CMAKE_CURRENT_LIST_DIR}/unit-tests-app
 	LINK_LIBRARIES
 		Boost::headers
 		plog::plog
@@ -39,6 +40,7 @@ AddGTest(logic
 	LINK_LIBRARIES
 		Boost::headers
 		Qt${QT_MAJOR_VERSION}::Widgets
+		Qt${QT_MAJOR_VERSION}::Network
 	LINK_TARGETS
 		flint
 		fnd
@@ -48,4 +50,19 @@ AddGTest(logic
 		unit-test-util
 		ver
 		zip
+	DEPENDENCIES
+		ut_test_app
+)
+
+AddGTest(test_app
+	MOCK
+	PROJECT_GROUP UT/App
+	SOURCE_DIRECTORY
+		"${CMAKE_CURRENT_LIST_DIR}/unit-tests-app"
+	LINK_LIBRARIES
+		Boost::headers
+		Qt${QT_MAJOR_VERSION}::Core
+		[ QT5 Qt${QT_MAJOR_VERSION}::Widgets ]
+	LINK_TARGETS
+		logic
 )
