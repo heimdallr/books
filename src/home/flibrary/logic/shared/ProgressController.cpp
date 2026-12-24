@@ -154,7 +154,7 @@ std::unique_ptr<IProgressController::IProgressItem> ProgressController::Add(cons
 
 double ProgressController::GetValue() const noexcept
 {
-	return static_cast<double>(m_impl->globalValue) / static_cast<double>(m_impl->globalMaximum);
+	return m_impl->globalMaximum > 0 ? static_cast<double>(m_impl->globalValue) / static_cast<double>(m_impl->globalMaximum) : 1.0;
 }
 
 void ProgressController::Stop()

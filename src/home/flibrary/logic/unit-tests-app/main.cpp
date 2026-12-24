@@ -1,4 +1,5 @@
 #include <QCoreApplication>
+#include <QTimer>
 
 #include "interface/constants/SettingsConstant.h"
 #include "interface/logic/ISingleInstanceController.h"
@@ -36,6 +37,9 @@ int main(int argc, char* argv[])
 	try
 	{
 		[[maybe_unused]] const auto si = container->resolve<Flibrary::ISingleInstanceController>();
+		QTimer::singleShot(60000, &app, [] {
+			QCoreApplication::exit();
+		});
 		return QCoreApplication::exec();
 	}
 	catch (const std::exception&)
