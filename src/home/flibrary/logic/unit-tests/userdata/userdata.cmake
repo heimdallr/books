@@ -7,6 +7,7 @@ AddGTest(logic_userdata
 	LINK_LIBRARIES
 		Boost::headers
 		Qt${QT_MAJOR_VERSION}::Core
+		[ QT5 Qt${QT_MAJOR_VERSION}::Widgets ]
 	LINK_TARGETS
 		logic
 		unit-test-util

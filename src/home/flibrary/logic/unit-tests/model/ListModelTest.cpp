@@ -1,5 +1,3 @@
-#include <QAbstractItemModel>
-
 #include <gtest/gtest.h>
 
 #include "interface/constants/ModelRole.h"
@@ -9,6 +7,8 @@
 #include "logic/data/DataItem.h"
 #include "logic/di_logic.h"
 #include "unit-test-util/di.h"
+
+#include "QtTypes.h"
 
 namespace {
 
@@ -66,12 +66,43 @@ TEST_F(ListModelTest, CreateEmpty)
 	EXPECT_EQ(model->columnCount(), 42);
 }
 
-TEST_F(ListModelTest, CreateBooks)
+TEST_F(ListModelTest, CreateNavigation)
 {
 	auto root = factory->CreateNavigationItem();
-	const auto item42 = root->AppendChild(CreateBookItem("42"));
-	const auto item100500 = root->AppendChild(CreateBookItem("100500"));
+	root->AppendChild(CreateNavigationItem("42"));
+	root->AppendChild(CreateNavigationItem("100500"));
 	const auto model = modelProvider->CreateListModel(std::move(root));
+	ASSERT_TRUE(!!model);
+
+	EXPECT_EQ(model->rowCount(), 2);
+	EXPECT_EQ(model->columnCount(), NavigationItem::Column::Last);
+
+	EXPECT_FALSE(model->data({}, Role::IsTree).toBool());
+
+	{
+		const auto index = model->index(0, 0);
+		EXPECT_TRUE(index.isValid());
+		EXPECT_FALSE(model->parent(index).isValid());
+		EXPECT_EQ(index.data(Role::Id), 42);
+		EXPECT_EQ(index.data(), "Title_42");
+		EXPECT_EQ(model->columnCount(index), 0);
+	}
+	{
+		const auto index = model->index(1, 0);
+		EXPECT_TRUE(index.isValid());
+		EXPECT_FALSE(model->parent(index).isValid());
+		EXPECT_EQ(index.data(Role::Id), 100500);
+		EXPECT_EQ(index.data(), "Title_100500");
+		EXPECT_EQ(model->columnCount(index), 0);
+	}
+}
+
+TEST_F(ListModelTest, CreateBooks)
+{
+	auto       root       = factory->CreateNavigationItem();
+	const auto item42     = root->AppendChild(CreateBookItem("42"));
+	const auto item100500 = root->AppendChild(CreateBookItem("100500"));
+	const auto model      = modelProvider->CreateListModel(std::move(root));
 	ASSERT_TRUE(!!model);
 
 	EXPECT_EQ(model->rowCount(), 2);
@@ -107,37 +138,6 @@ TEST_F(ListModelTest, CreateBooks)
 
 	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Checked);
 	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
-}
-
-TEST_F(ListModelTest, CreateNavigation)
-{
-	auto root = factory->CreateNavigationItem();
-	root->AppendChild(CreateNavigationItem("42"));
-	root->AppendChild(CreateNavigationItem("100500"));
-	const auto model = modelProvider->CreateListModel(std::move(root));
-	ASSERT_TRUE(!!model);
-
-	EXPECT_EQ(model->rowCount(), 2);
-	EXPECT_EQ(model->columnCount(), NavigationItem::Column::Last);
-
-	EXPECT_FALSE(model->data({}, Role::IsTree).toBool());
-
-	{
-		const auto index = model->index(0, 0);
-		EXPECT_TRUE(index.isValid());
-		EXPECT_FALSE(model->parent(index).isValid());
-		EXPECT_EQ(index.data(Role::Id), 42);
-		EXPECT_EQ(index.data(), "Title_42");
-		EXPECT_EQ(model->columnCount(index), 0);
-	}
-	{
-		const auto index = model->index(1, 0);
-		EXPECT_TRUE(index.isValid());
-		EXPECT_FALSE(model->parent(index).isValid());
-		EXPECT_EQ(index.data(Role::Id), 100500);
-		EXPECT_EQ(index.data(), "Title_100500");
-		EXPECT_EQ(model->columnCount(index), 0);
-	}
 }
 
 } // namespace
