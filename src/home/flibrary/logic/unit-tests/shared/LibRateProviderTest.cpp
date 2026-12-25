@@ -27,19 +27,21 @@ namespace Simple {
 
 struct LibRateProviderSimpleTest : testing::Test
 {
-#define LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO(X) \
+#define MOCK_ITEMS_X_MACRO(X) \
 	X(Settings)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
 #undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<ILibRateProvider> libRateProvider;
 
@@ -51,8 +53,6 @@ struct LibRateProviderSimpleTest : testing::Test
 		libRateProvider = di.Resolve<ILibRateProvider>();
 		ASSERT_TRUE(!!libRateProvider);
 	}
-
-#undef LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
 };
 
 TEST_F(LibRateProviderSimpleTest, GetLibRate)
@@ -90,7 +90,7 @@ struct LibRateProviderDoubleFakeTest : testing::Test
 	X(CollectionProvider)                            \
 	X(DatabaseProvider)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
 	LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 
@@ -155,7 +155,7 @@ struct LibRateProviderDoubleTest : testing::Test
 	X(CollectionProvider)                            \
 	X(DatabaseProvider)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
 	LIB_RATE_PROVIDER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 

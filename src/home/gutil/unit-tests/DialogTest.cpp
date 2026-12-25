@@ -17,12 +17,6 @@ using namespace HomeCompa::Test;
 using namespace HomeCompa::Util;
 using namespace HomeCompa;
 
-#define DIALOG_TEST_MOCK_ITEMS_X_MACRO      \
-DIALOG_TEST_MOCK_ITEM(Settings)             \
-DIALOG_TEST_MOCK_ITEM(InputDialog)          \
-DIALOG_TEST_MOCK_ITEM(MessageBox)           \
-DIALOG_TEST_MOCK_ITEM(ParentWidgetProvider)
-
 template <typename T>
 consteval QMessageBox::Icon GetIcon() noexcept = delete;
 
@@ -64,16 +58,24 @@ QWidget* GetParentWidget<IInfoDialog>(QWidget*)
 
 struct DialogTestBase : testing::Test
 {
-#define DIALOG_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	DIALOG_TEST_MOCK_ITEMS_X_MACRO
-#undef DIALOG_TEST_MOCK_ITEM
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(Settings)               \
+	X(InputDialog)            \
+	X(MessageBox)             \
+	X(ParentWidgetProvider)
+
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
 		DiGUtil(builder, container);
-#define DIALOG_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		DIALOG_TEST_MOCK_ITEMS_X_MACRO
-#undef DIALOG_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	void TearDown() override
 	{

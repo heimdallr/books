@@ -46,33 +46,33 @@ using Options = ITreeViewController::RequestContextMenuOptions;
 
 struct BooksContextMenuProviderTest : testing::Test
 {
-#define BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEMS_X_MACRO        \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(CollectionProvider) \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(BookInfoProvider)   \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(DatabaseProvider)   \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(GroupController)    \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(LogicFactory)       \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(ProgressController) \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(ReaderController)   \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(ScriptController)   \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(UiFactory)          \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(Clipboard)          \
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(Settings)
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(CollectionProvider)     \
+	X(BookInfoProvider)       \
+	X(DatabaseProvider)       \
+	X(GroupController)        \
+	X(LogicFactory)           \
+	X(ProgressController)     \
+	X(ReaderController)       \
+	X(ScriptController)       \
+	X(UiFactory)              \
+	X(Clipboard)              \
+	X(Settings)
 
-#define BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	testing::StrictMock<MockAbstractItemModel> model;
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
-#define BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
 
-#undef BOOK_CONTEXT_MENU_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
+#undef MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<DB::IDatabaseWritable> databaseWritable { CreateDatabase<DB::IDatabaseWritable>() };
 	std::shared_ptr<DB::IDatabase>         database { CreateDatabase<DB::IDatabase>() };

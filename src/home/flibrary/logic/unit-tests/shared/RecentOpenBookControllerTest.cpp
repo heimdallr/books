@@ -29,7 +29,7 @@ struct RecentOpenBookControllerTest : testing::Test
 	X(DatabaseProvider)       \
 	X(UiFactory)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
 	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 

@@ -17,29 +17,31 @@ using namespace HomeCompa::Util::Test;
 using namespace HomeCompa::Util;
 using namespace HomeCompa;
 
-#define UI_FACTORY_TEST_MOCK_ITEMS_X_MACRO      \
-UI_FACTORY_TEST_MOCK_ITEM(Settings)             \
-UI_FACTORY_TEST_MOCK_ITEM(MessageBox)           \
-UI_FACTORY_TEST_MOCK_ITEM(InputDialog)          \
-UI_FACTORY_TEST_MOCK_ITEM(FontDialog)           \
-UI_FACTORY_TEST_MOCK_ITEM(ColorDialog)          \
-UI_FACTORY_TEST_MOCK_ITEM(FileDialog)           \
-UI_FACTORY_TEST_MOCK_ITEM(ParentWidgetProvider)
-
 struct UiFactoryTest : testing::Test
 {
-#define UI_FACTORY_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	UI_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef UI_FACTORY_TEST_MOCK_ITEM
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(Settings)               \
+	X(MessageBox)             \
+	X(InputDialog)            \
+	X(FontDialog)             \
+	X(ColorDialog)            \
+	X(FileDialog)             \
+	X(ParentWidgetProvider)
+
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	std::shared_ptr<IUiFactory> factory;
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
 		DiGUtil(builder, container);
-#define UI_FACTORY_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		UI_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef UI_FACTORY_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	void SetUp() override
 	{

@@ -25,25 +25,27 @@ using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
 using namespace HomeCompa;
 
-#define COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO             \
-COLLECTION_PROVIDER_TEST_MOCK_ITEM(LogicFactory)                \
-COLLECTION_PROVIDER_TEST_MOCK_ITEM(TaskQueue)                   \
-COLLECTION_PROVIDER_TEST_MOCK_ITEM(UiFactory)
-
 struct CollectionProviderTest : testing::Test
 {
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(LogicFactory)           \
+	X(TaskQueue)              \
+	X(UiFactory)
+
 	std::shared_ptr<SettingsFactory::AbstractSettings> settings { SettingsFactory::CreateMemory("MyOrg", "MyProj") };
-#define COLLECTION_PROVIDER_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef COLLECTION_PROVIDER_TEST_MOCK_ITEM
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
-#define COLLECTION_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		COLLECTION_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef COLLECTION_PROVIDER_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 		builder.registerInstance(settings).as<ISettings>();
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	std::vector<CollectionTest> collections { CollectionTest("file:my_shared_mem_db1?mode=memory&cache=shared"), CollectionTest("file:my_shared_mem_db2?mode=memory&cache=shared") };
 

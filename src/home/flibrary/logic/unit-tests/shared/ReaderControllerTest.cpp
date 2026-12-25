@@ -39,27 +39,27 @@ using Util::Test::MockImageRestorer;
 
 struct ReaderControllerTest : testing::Test
 {
-#define READER_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(X) \
-	X(CollectionProvider)                            \
-	X(DatabaseProvider)                              \
-	X(DesktopServices)                               \
-	X(FileSystemController)                          \
-	X(PlatformUtilProvider)                          \
-	X(ImageRestorer)                                 \
-	X(LogicFactory)                                  \
-	X(ZipFactory)                                    \
-	X(UiFactory)                                     \
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(CollectionProvider)     \
+	X(DatabaseProvider)       \
+	X(DesktopServices)        \
+	X(FileSystemController)   \
+	X(PlatformUtilProvider)   \
+	X(ImageRestorer)          \
+	X(LogicFactory)           \
+	X(ZipFactory)             \
+	X(UiFactory)              \
 	X(Settings)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	READER_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 	std::shared_ptr<testing::StrictMock<MockTemporaryDir>> temporaryDir { std::make_shared<testing::StrictMock<MockTemporaryDir>>() };
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		READER_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
 #undef REGISTER_MOCK_INSTANCE
 		builder.registerInstance(temporaryDir).as<ILogicFactory::ITemporaryDir>();
 	} };

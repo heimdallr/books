@@ -43,30 +43,31 @@ enum class InteractMode : uint8_t
 
 struct BookInteractorTestBase : testing::Test
 {
-#define BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO              \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(Settings)                 \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(CollectionProvider)       \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(DatabaseProvider)         \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(LogicFactory)             \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(BookExtractor)            \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(BooksExtractor)           \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(ReaderController)         \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(ScriptController)         \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(ScriptControllerProvider) \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(FillTemplateConverter)    \
-	BOOK_INTERACTOR_TEST_MOCK_ITEM(UiFactory)
+#define MOCK_ITEMS_X_MACRO(X)   \
+	X(Settings)                 \
+	X(CollectionProvider)       \
+	X(DatabaseProvider)         \
+	X(LogicFactory)             \
+	X(BookExtractor)            \
+	X(BooksExtractor)           \
+	X(ReaderController)         \
+	X(ScriptController)         \
+	X(ScriptControllerProvider) \
+	X(FillTemplateConverter)    \
+	X(UiFactory)
 
-#define BOOK_INTERACTOR_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
-#undef BOOK_INTERACTOR_TEST_MOCK_ITEM
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
-#define BOOK_INTERACTOR_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
-#undef BOOK_INTERACTOR_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
-#undef BOOK_INTERACTOR_TEST_MOCK_ITEMS_X_MACRO
+
+#undef MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<DB::IDatabaseWritable> databaseWritable { CreateDatabase<DB::IDatabaseWritable>() };
 	std::shared_ptr<DB::IDatabase>         database { CreateDatabase<DB::IDatabase>() };

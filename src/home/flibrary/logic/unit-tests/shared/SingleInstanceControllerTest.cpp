@@ -117,22 +117,22 @@ auto StartTestApp(const bool startApp)
 
 struct SingleInstanceControllerTest : testing::Test
 {
-#define SINGLE_INSTANCE_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(X) \
-	X(UiFactory)                                              \
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(UiFactory)              \
 	X(Settings)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	SINGLE_INSTANCE_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		SINGLE_INSTANCE_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
 #undef REGISTER_MOCK_INSTANCE
 	} };
 
-#undef SINGLE_INSTANCE_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO
+#undef MOCK_ITEMS_X_MACRO
 
 	void SetUp() override
 	{

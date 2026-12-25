@@ -140,46 +140,48 @@ using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
 using namespace HomeCompa;
 
-#define LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO             \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UiFactory)                   \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ParentWidgetProvider)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(Settings)                    \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ModelProvider)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(DatabaseController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(DatabaseProvider)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionCleaner)           \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionProvider)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(MenuCustomizer)              \
-LOGIC_FACTORY_TEST_MOCK_ITEM(NavigationInfoProvider)      \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookInfoProvider)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(AnnotationController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(AuthorAnnotationController)  \
-LOGIC_FACTORY_TEST_MOCK_ITEM(FilterController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookExtractor)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookInteractor)              \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ProgressController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ReaderController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ScriptController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(NavigationQueryExecutor)     \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookSearchController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UserDataController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UpdateChecker)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(MainProgressController)      \
-LOGIC_FACTORY_TEST_MOCK_ITEM(OpdsController)
-
 struct LogicFactoryTest : testing::Test
 {
-#define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef LOGIC_FACTORY_TEST_MOCK_ITEM
+#define MOCK_ITEMS_X_MACRO(X)      \
+	X(UiFactory)                   \
+	X(ParentWidgetProvider)        \
+	X(Settings)                    \
+	X(ModelProvider)               \
+	X(DatabaseController)          \
+	X(DatabaseProvider)            \
+	X(CollectionCleaner)           \
+	X(CollectionController)        \
+	X(CollectionProvider)          \
+	X(MenuCustomizer)              \
+	X(NavigationInfoProvider)      \
+	X(BookInfoProvider)            \
+	X(AnnotationController)        \
+	X(AuthorAnnotationController)  \
+	X(FilterController)            \
+	X(BookExtractor)               \
+	X(BookInteractor)              \
+	X(ProgressController)          \
+	X(ReaderController)            \
+	X(ScriptController)            \
+	X(NavigationQueryExecutor)     \
+	X(BookSearchController)        \
+	X(UserDataController)          \
+	X(UpdateChecker)               \
+	X(MainProgressController)      \
+	X(OpdsController)
+
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
-#define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef LOGIC_FACTORY_TEST_MOCK_ITEM
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<ILogicFactory> logicFactory { di.Resolve<ILogicFactory>() };
 

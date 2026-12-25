@@ -63,28 +63,29 @@ constexpr auto REPLY = R"(
 
 struct UpdateCheckerTest : testing::Test
 {
-#define UPDATE_CHECKER_TEST_MOCK_ITEMS_X_MACRO(X) \
-	X(MainProgressController)                     \
-	X(FileSystemController)                       \
-	X(PlatformUtilProvider)                       \
-	X(DesktopServices)                            \
-	X(LogicFactory)                               \
-	X(Application)                                \
-	X(Downloader)                                 \
-	X(UiFactory)                                  \
+#define MOCK_ITEMS_X_MACRO(X) \
+	X(MainProgressController) \
+	X(FileSystemController)   \
+	X(PlatformUtilProvider)   \
+	X(DesktopServices)        \
+	X(LogicFactory)           \
+	X(Application)            \
+	X(Downloader)             \
+	X(UiFactory)              \
 	X(Settings)
 
-#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	UPDATE_CHECKER_TEST_MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
 #undef MOCK_ITEM
 
 	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
 		DiLogic(builder, container);
 #define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		UPDATE_CHECKER_TEST_MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
 #undef REGISTER_MOCK_INSTANCE
 	} };
-#undef READER_CONTROLLER_TEST_MOCK_ITEMS_X_MACRO
+
+#undef MOCK_ITEMS_X_MACRO
 
 	Util::InstallerDescription installerDescription;
 
