@@ -41,4 +41,4 @@ private:
 	std::unordered_set<ObserverType*> m_observers;
 };
 
-}
+} // namespace HomeCompa::Flibrary::Test

@@ -4,8 +4,9 @@
 #include <gtest/gtest.h>
 
 #include "interface/logic/INavigationUndoRedo.h"
-#include "mock/logic/MockNavigationUndoRedo.h"
+
 #include "logic/di_logic.h"
+#include "mock/logic/MockNavigationUndoRedo.h"
 #include "unit-test-util/di.h"
 
 namespace {
@@ -23,7 +24,7 @@ struct NavigationUndoRedoTest : testing::Test
 	} };
 
 	testing::StrictMock<MockNavigationUndoRedoObserver> observer;
-	std::shared_ptr<INavigationUndoRedo> controller;
+	std::shared_ptr<INavigationUndoRedo>                controller;
 
 	void SetUp() override
 	{

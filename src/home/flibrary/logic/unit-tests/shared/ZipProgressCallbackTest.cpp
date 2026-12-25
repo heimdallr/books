@@ -49,7 +49,7 @@ struct ZipProgressCallbackTest : testing::Test
 		const auto logicFactory = di.Resolve<ILogicFactory>();
 		ASSERT_TRUE(!!logicFactory);
 
-		auto       progressItem = std::make_unique<testing::StrictMock<MockProgressControllerItem>>();
+		auto progressItem = std::make_unique<testing::StrictMock<MockProgressControllerItem>>();
 		EXPECT_CALL(*progressItem, Increment).Times(testing::AnyNumber());
 		EXPECT_CALL(*progressItem, IsStopped).Times(testing::AnyNumber()).WillRepeatedly([this] {
 			return isStopped();

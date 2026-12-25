@@ -206,7 +206,7 @@ bool BaseModel::setData(const QModelIndex& index, const QVariant& value, const i
 	return index.isValid() ? SetData(index, value, role) : SetData(value, role);
 }
 
-bool BaseModel::SetData(const QModelIndex& index, const QVariant& value, int const role) const
+bool BaseModel::SetData(const QModelIndex& index, const QVariant& value, const int role) const
 {
 	auto* item = GetInternalPointer(index);
 	switch (role)
@@ -291,7 +291,6 @@ bool BaseModel::SetData(const QVariant& value, const int role)
 
 	return assert(false && "unexpected role"), false;
 }
-
 
 bool BaseModel::removeRows(const int row, const int count, const QModelIndex& parent)
 {

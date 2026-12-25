@@ -64,7 +64,7 @@ TEST_F(ZipFactoryTest, Stream)
 TEST_F(ZipFactoryTest, File)
 {
 	const auto temporaryDir = logicFactory->CreateTemporaryDir();
-	const auto file = temporaryDir->filePath("test.7z");
+	const auto file         = temporaryDir->filePath("test.7z");
 	{
 		const auto zip = zipFactory->WriteFile(file, IZip::Format::SevenZip);
 		EXPECT_TRUE(zip->Write(*CreateZipFiles()));

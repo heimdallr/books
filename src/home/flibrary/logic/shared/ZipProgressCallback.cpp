@@ -11,9 +11,9 @@ struct ZipProgressCallback::Impl
 	std::shared_ptr<IProgressController>                progressController;
 	std::unique_ptr<IProgressController::IProgressItem> progressItem;
 
-	int64_t          total { 0 };
-	int64_t          progress { 0 };
-	int              percents { 0 };
+	int64_t total { 0 };
+	int64_t progress { 0 };
+	int     percents { 0 };
 
 	explicit Impl(std::shared_ptr<IProgressController> progressController)
 		: progressController { std::move(progressController) }
