@@ -84,9 +84,9 @@ TEST_F(FileSystemControllerTest, Read)
 TEST_F(FileSystemControllerTest, WriteFailed)
 {
 	EXPECT_EQ(controller->Write("/", "12345"), 0);
-#ifdef Q_OS_WINDOWS
-	EXPECT_ANY_THROW(controller->Write("//////////////////////////////////", "12345"));
-#endif
+	const auto path = temporaryDir->filePath("file");
+	EXPECT_EQ(controller->Write(path, "12345"), 5);
+	EXPECT_ANY_THROW(controller->Write(path + "/sub/test.txt", "12345"));
 }
 
 TEST_F(FileSystemControllerTest, Write)
@@ -112,11 +112,7 @@ TEST_F(FileSystemControllerTest, Remove)
 	QFile file(path);
 	ASSERT_TRUE(file.open(QIODevice::WriteOnly));
 	EXPECT_TRUE(QFile::exists(path));
-#ifdef Q_OS_WINDOWS
-	EXPECT_FALSE(controller->Remove(path));
-#else
-	EXPECT_TRUE(controller->Remove(path));
-#endif
+	EXPECT_FALSE(controller->Remove(temporaryDir->path()));
 }
 
 } // namespace
