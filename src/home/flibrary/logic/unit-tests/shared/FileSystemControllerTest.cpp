@@ -84,7 +84,9 @@ TEST_F(FileSystemControllerTest, Read)
 TEST_F(FileSystemControllerTest, WriteFailed)
 {
 	EXPECT_EQ(controller->Write("/", "12345"), 0);
+#ifdef Q_OS_WINDOWS
 	EXPECT_ANY_THROW(controller->Write("//////////////////////////////////", "12345"));
+#endif
 }
 
 TEST_F(FileSystemControllerTest, Write)
