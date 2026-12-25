@@ -30,30 +30,6 @@ AddTarget(logic	shared_lib
 		zip
 )
 
-AddGTest(logic
-	MOCK
-	PROJECT_GROUP UT/App
-	SOURCE_DIRECTORY
-		"${CMAKE_CURRENT_LIST_DIR}/unit-tests"
-	SOURCES
-		"${CMAKE_CURRENT_LIST_DIR}/Collection/CollectionImpl.cpp"
-	LINK_LIBRARIES
-		Boost::headers
-		Qt${QT_MAJOR_VERSION}::Widgets
-		Qt${QT_MAJOR_VERSION}::Network
-	LINK_TARGETS
-		flint
-		fnd
-		logic
-		logging
-		util
-		unit-test-util
-		ver
-		zip
-	DEPENDENCIES
-		ut_test_app
-)
-
 AddGTest(test_app
 	MOCK
 	PROJECT_GROUP UT/App
@@ -66,3 +42,5 @@ AddGTest(test_app
 	LINK_TARGETS
 		logic
 )
+
+include(${CMAKE_CURRENT_LIST_DIR}/unit-tests/unit-tests.cmake)
