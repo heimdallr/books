@@ -234,7 +234,25 @@ bool BaseModel::setData(const QModelIndex& index, const QVariant& value, const i
 			return Check(value, Qt::Unchecked);
 
 		case Role::ColumnCount:
-			return Util::Set(m_columnCount, value.toInt());
+			{
+				const auto currentColumnCount = columnCount();
+				const auto nextColumnCount    = value.toInt();
+				if (nextColumnCount > currentColumnCount)
+				{
+					beginInsertColumns({}, currentColumnCount, nextColumnCount - currentColumnCount - 1);
+					m_columnCount = nextColumnCount;
+					endInsertColumns();
+					return true;
+				}
+				if (nextColumnCount < currentColumnCount)
+				{
+					beginRemoveColumns({}, nextColumnCount, currentColumnCount - 1);
+					m_columnCount = nextColumnCount;
+					endRemoveColumns();
+					return true;
+				}
+				return false;
+			}
 
 		case Role::SetForIds:
 			return m_data && m_data->Enumerate([args = value.value<SetForIdsArg>()](IDataItem& item) {
