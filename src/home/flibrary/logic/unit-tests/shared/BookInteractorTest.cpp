@@ -3,8 +3,6 @@
 
 #include "fnd/IsOneOf.h"
 
-#include "database/interface/ICommand.h"
-#include "database/interface/IQuery.h"
 #include "database/interface/ITransaction.h"
 
 #include "interface/constants/SettingsConstant.h"
