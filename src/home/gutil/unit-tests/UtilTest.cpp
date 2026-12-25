@@ -5,7 +5,6 @@
 #include <QTreeView>
 #include <QWidget>
 
-#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "interface/logic/IDataItemFactory.h"

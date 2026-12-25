@@ -1,7 +1,6 @@
 #include <QEventLoop>
 #include <QTimer>
 
-#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "interface/logic/INavigationUndoRedo.h"

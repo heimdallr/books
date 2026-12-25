@@ -47,12 +47,15 @@ struct ZipProgressCallbackTest : testing::Test
 	void SetUp() override
 	{
 		const auto logicFactory = di.Resolve<ILogicFactory>();
+		ASSERT_TRUE(!!logicFactory);
+
 		auto       progressItem = std::make_unique<testing::StrictMock<MockProgressControllerItem>>();
 		EXPECT_CALL(*progressItem, Increment).Times(testing::AnyNumber());
 		EXPECT_CALL(*progressItem, IsStopped).Times(testing::AnyNumber()).WillRepeatedly([this] {
 			return isStopped();
 		});
 		EXPECT_CALL(*m_ProgressController, Add(100)).WillOnce(testing::Return(std::move(progressItem)));
+
 		progressCallback = logicFactory->CreateZipProgressCallback(m_ProgressController);
 		ASSERT_TRUE(!!progressCallback);
 
