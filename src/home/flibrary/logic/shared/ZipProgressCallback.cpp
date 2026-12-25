@@ -11,16 +11,9 @@ struct ZipProgressCallback::Impl
 	std::shared_ptr<IProgressController>                progressController;
 	std::unique_ptr<IProgressController::IProgressItem> progressItem;
 
-	std::atomic_bool stopped { false };
 	int64_t          total { 0 };
 	int64_t          progress { 0 };
 	int              percents { 0 };
-
-	void Stop()
-	{
-		progressController->Stop();
-		stopped = true;
-	}
 
 	explicit Impl(std::shared_ptr<IProgressController> progressController)
 		: progressController { std::move(progressController) }
@@ -39,12 +32,6 @@ ZipProgressCallback::ZipProgressCallback(const std::shared_ptr<const ILogicFacto
 ZipProgressCallback::~ZipProgressCallback()
 {
 	PLOGV << "ZipProgressCallback destroyed";
-}
-
-void ZipProgressCallback::Stop()
-{
-	m_impl->Stop();
-	PLOGD << "ZipProgressCallback stopped";
 }
 
 void ZipProgressCallback::OnStartWithTotal(const int64_t totalBytes)
@@ -79,8 +66,9 @@ void ZipProgressCallback::OnDone()
 	m_impl->percents = 100;
 }
 
-void ZipProgressCallback::OnFileDone(const QString& /*filePath*/)
+void ZipProgressCallback::OnFileDone(const QString& filePath)
 {
+	PLOGV << "ready: " << filePath;
 }
 
 bool ZipProgressCallback::OnCheckBreak()
