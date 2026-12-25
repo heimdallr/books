@@ -6,7 +6,7 @@ AddGTest(logic_model
 		"${CMAKE_CURRENT_LIST_DIR}"
 	LINK_LIBRARIES
 		Boost::headers
-		Qt${QT_MAJOR_VERSION}::Core
+		Qt${QT_MAJOR_VERSION}::Gui
 	LINK_TARGETS
 		logic
 		unit-test-util

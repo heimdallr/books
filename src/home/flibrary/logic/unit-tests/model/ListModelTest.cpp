@@ -1,3 +1,6 @@
+#include <QBrush>
+#include <QColor>
+
 #include <gtest/gtest.h>
 
 #include "interface/constants/ModelRole.h"
@@ -43,13 +46,29 @@ struct ListModelTest : testing::Test
 		return item;
 	}
 
-	[[maybe_unused]] auto CreateBookItem(const QString& id) const
+	[[nodiscard]] auto CreateBookItem(const QString& id) const
 	{
 		auto item = factory->CreateBookItem();
 		item->SetId(id);
 		item->SetData(QString("Author_%1").arg(id), BookItem::Column::Author);
 		item->SetData(QString("Title_%1").arg(id), BookItem::Column::Title);
 		return item;
+	}
+
+	[[nodiscard]] auto CreateBookModel() const
+	{
+		std::pair<std::shared_ptr<QAbstractItemModel>, IDataItem::Items> result;
+
+		auto root = factory->CreateNavigationItem();
+		result.second.emplace_back(root->AppendChild(CreateBookItem("42")));
+		result.second.emplace_back(root->AppendChild(CreateBookItem("100500")));
+		result.first = modelProvider->CreateListModel(std::move(root));
+		EXPECT_TRUE(!!result.first);
+
+		EXPECT_EQ(result.first->rowCount(), 2);
+		EXPECT_EQ(result.first->columnCount(), BookItem::Column::Last);
+
+		return result;
 	}
 };
 
@@ -87,9 +106,11 @@ TEST_F(ListModelTest, CreateNavigation)
 		const auto index = model->index(0, 0);
 		EXPECT_TRUE(index.isValid());
 		EXPECT_FALSE(model->parent(index).isValid());
+		EXPECT_EQ(index.data(Role::Type).value<ItemType>(), ItemType::Navigation);
 		EXPECT_EQ(index.data(Role::Id), 42);
 		EXPECT_EQ(index.data(), "Title_42");
 		EXPECT_EQ(model->columnCount(index), 0);
+		EXPECT_NO_THROW(std::ignore = index.data(Role::NavigationMode));
 	}
 	{
 		const auto index = model->index(1, 0);
@@ -100,31 +121,36 @@ TEST_F(ListModelTest, CreateNavigation)
 		EXPECT_EQ(model->columnCount(index), 0);
 	}
 
+	EXPECT_FALSE(model->headerData(0, Qt::Vertical).isValid());
+	const auto headerNameVar = model->headerData(0, Qt::Horizontal, Role::HeaderName);
+	EXPECT_TRUE(headerNameVar.isValid());
+	EXPECT_TRUE(headerNameVar.toString().isEmpty());
+
+	EXPECT_FALSE(model->removeRow(42));
+	EXPECT_EQ(model->rowCount(), 2);
+
 	EXPECT_TRUE(model->removeRow(0));
 	EXPECT_EQ(model->rowCount(), 1);
 }
 
 TEST_F(ListModelTest, CreateBooks)
 {
-	auto       root       = factory->CreateNavigationItem();
-	const auto item42     = root->AppendChild(CreateBookItem("42"));
-	const auto item100500 = root->AppendChild(CreateBookItem("100500"));
-	const auto model      = modelProvider->CreateListModel(std::move(root));
+	const auto [model, items] = CreateBookModel();
 	ASSERT_TRUE(!!model);
 
-	EXPECT_EQ(model->rowCount(), 2);
-	EXPECT_EQ(model->columnCount(), BookItem::Column::Last);
-
-	EXPECT_FALSE(model->data({}, Role::IsTree).toBool());
+	EXPECT_EQ(items[0]->GetId(), "42");
+	EXPECT_EQ(items[1]->GetId(), "100500");
 
 	{
 		const auto index = model->index(0, 0);
 		EXPECT_TRUE(index.isValid());
 		EXPECT_FALSE(model->parent(index).isValid());
+		EXPECT_EQ(index.data(Role::Type).value<ItemType>(), ItemType::Books);
 		EXPECT_EQ(index.data(Role::Id), 42);
 		EXPECT_EQ(index.data(Role::Author), "Author_42");
 		EXPECT_EQ(index.data(Role::Title), "Title_42");
 		EXPECT_EQ(model->columnCount(index), 0);
+		EXPECT_NO_THROW(std::ignore = index.data(Role::NavigationMode));
 	}
 	{
 		const auto index = model->index(1, 0);
@@ -135,19 +161,153 @@ TEST_F(ListModelTest, CreateBooks)
 		EXPECT_EQ(index.data(Role::Title), "Title_100500");
 		EXPECT_EQ(model->columnCount(index), 0);
 	}
+}
 
-	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Unchecked);
-	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
+TEST_F(ListModelTest, IsTree)
+{
+	const auto [model, _] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	EXPECT_FALSE(model->data({}, Role::IsTree).toBool());
+}
+
+TEST_F(ListModelTest, Checked)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+
+	EXPECT_EQ(items[0]->To<BookItem>()->checkState, Qt::Unchecked);
+	EXPECT_EQ(items[1]->To<BookItem>()->checkState, Qt::Unchecked);
 
 	EXPECT_FALSE(model->setData({}, QVariant::fromValue(std::set<QString> { "17" }), Role::Check));
 
 	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::set<QString> { "42", "100551" }), Role::Check));
-	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Checked);
-	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
+	EXPECT_EQ(items[0]->To<BookItem>()->checkState, Qt::Checked);
+	EXPECT_EQ(items[1]->To<BookItem>()->checkState, Qt::Unchecked);
+
+	EXPECT_TRUE(model->setData({}, 0, Role::CheckableColumn));
+	EXPECT_TRUE(model->flags(model->index(0, 0)) & Qt::ItemIsUserCheckable);
+	EXPECT_EQ(model->index(0, 0).data(Qt::CheckStateRole).value<Qt::CheckState>(), Qt::Checked);
+	EXPECT_TRUE(model->setData({}, -1, Role::CheckableColumn));
+	EXPECT_FALSE(model->flags(model->index(0, 0)) & Qt::ItemIsUserCheckable);
+	EXPECT_FALSE(model->index(0, 0).data(Qt::CheckStateRole).isValid());
 
 	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::set<QString> { "42", "100500", "100551" }), Role::Uncheck));
-	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Unchecked);
-	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
+	EXPECT_EQ(items[0]->To<BookItem>()->checkState, Qt::Unchecked);
+	EXPECT_EQ(items[1]->To<BookItem>()->checkState, Qt::Unchecked);
+
+	EXPECT_TRUE(model->setData(model->index(0, 0), Qt::Checked, Role::CheckState));
+	EXPECT_EQ(items[0]->To<BookItem>()->checkState, Qt::Checked);
+}
+
+TEST_F(ListModelTest, LibRate)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+
+	EXPECT_TRUE(model->index(0, 0).data(Role::LibRate).toString().isEmpty());
+	items[0]->SetData("3", BookItem::Column::LibRate);
+	EXPECT_EQ(model->index(0, 0).data(Role::LibRate).toInt(), 3);
+	EXPECT_EQ(model->index(0, BookItem::Column::LibRate).data().toInt(), 3);
+	EXPECT_NO_THROW(std::ignore = model->index(0, BookItem::Column::LibRate).data(Qt::ForegroundRole));
+	EXPECT_FALSE(model->index(0, BookItem::Column::LibRate).data(Qt::DecorationRole).isValid());
+}
+
+TEST_F(ListModelTest, Flags)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+
+	EXPECT_EQ(model->index(0, 0).data(Role::Flags).value<IDataItem::Flags>(), IDataItem::Flags::None);
+	items[0]->SetFlags(IDataItem::Flags::Multiple);
+	EXPECT_EQ(model->index(0, 0).data(Role::Flags).value<IDataItem::Flags>(), IDataItem::Flags::Multiple);
+
+	EXPECT_TRUE(model->setData(model->index(0, 0), QVariant::fromValue(IDataItem::Flags::Filtered), Role::Flags));
+	EXPECT_EQ(items[0]->GetFlags(), IDataItem::Flags::Filtered);
+}
+
+TEST_F(ListModelTest, IsRemoved)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+
+	EXPECT_FALSE(model->index(0, 0).data(Role::IsRemoved).toBool());
+	items[0]->SetRemoved(true);
+	EXPECT_TRUE(model->index(0, 0).data(Role::IsRemoved).toBool());
+}
+
+TEST_F(ListModelTest, Remap)
+{
+	const auto [model, _] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	EXPECT_EQ(model->index(0, 0).data(Role::Remap).toInt(), 0);
+}
+
+TEST_F(ListModelTest, GetData)
+{
+	const auto [model, _] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	const auto check = [&](const int role) {
+		EXPECT_NO_THROW(std::ignore = model->index(0, 0).data(role));
+	};
+#define BOOKS_COLUMN_ITEM(NAME) check(Role::NAME);
+	BOOKS_COLUMN_ITEMS_X_MACRO
+#undef BOOKS_COLUMN_ITEM
+}
+
+TEST_F(ListModelTest, SetData)
+{
+	const auto [model, _] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	const auto check = [&](const int role) {
+		EXPECT_TRUE(model->setData(model->index(0, 0), "test_stub_value", role));
+	};
+#define BOOKS_COLUMN_ITEM(NAME) check(Role::NAME);
+	BOOKS_COLUMN_ITEMS_X_MACRO
+#undef BOOKS_COLUMN_ITEM
+	EXPECT_TRUE(model->setData(model->index(0, 0), {}, Qt::EditRole));
+}
+
+TEST_F(ListModelTest, SetForIds)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	EXPECT_TRUE(model->setData(
+		{
+	},
+		QVariant::fromValue(SetForIdsArg { .ids = { 42, 117 }, .column = BookItem::Column::UserRate, .value = "5" }),
+		Role::SetForIds
+	));
+	EXPECT_EQ(items[0]->GetData(BookItem::Column::UserRate), "5");
+	EXPECT_TRUE(items[1]->GetData(BookItem::Column::UserRate).isEmpty());
+}
+
+TEST_F(ListModelTest, RemovedColors)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+
+	ASSERT_TRUE(model->setData({}, QVariant::fromValue(QColor(Qt::magenta)), Role::RemovedItemBackgroundColor));
+	ASSERT_TRUE(model->setData({}, QVariant::fromValue(QColor(Qt::cyan)), Role::RemovedItemForegroundColor));
+
+	EXPECT_NO_THROW(items[0]->SetRemoved(true));
+	ASSERT_EQ(model->index(0, 0).data(Qt::BackgroundRole).value<QColor>(), Qt::magenta);
+	ASSERT_EQ(model->index(0, 0).data(Qt::ForegroundRole).value<QBrush>().color(), Qt::cyan);
+
+	ASSERT_FALSE(model->index(1, 0).data(Qt::BackgroundRole).isValid());
+	ASSERT_FALSE(model->index(1, 0).data(Qt::ForegroundRole).isValid());
+}
+
+TEST_F(ListModelTest, RemovedItemFont)
+{
+	const auto [model, items] = CreateBookModel();
+	ASSERT_TRUE(!!model);
+	const auto check = [&](const int role) {
+		EXPECT_TRUE(model->setData({}, {}, role));
+		EXPECT_TRUE(model->setData({}, 0, role));
+	};
+#define FONT_SETTING_SETTER_ITEM(NAME) check(Role::RemovedItemFont_##NAME);
+	FONT_SETTING_SETTER_ITEMS_X_MACRO
+#undef FONT_SETTING_SETTER_ITEM
 }
 
 } // namespace
