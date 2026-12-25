@@ -62,8 +62,11 @@ QVariant BaseModel::headerData(const int section, const Qt::Orientation orientat
 
 QVariant BaseModel::data(const QModelIndex& index, const int role) const
 {
-	assert(index.isValid());
+	return index.isValid() ? GetData(index, role) : GetData(role);
+}
 
+QVariant BaseModel::GetData(const QModelIndex& index, const int role) const
+{
 	const auto* item = GetInternalPointer(index);
 	if (item->GetType() == ItemType::Books)
 	{
@@ -148,6 +151,12 @@ QVariant BaseModel::data(const QModelIndex& index, const int role) const
 	return {};
 }
 
+QVariant BaseModel::GetData(int)
+{
+	assert(false && "unexpected call");
+	return {};
+}
+
 template <typename T>
 using FontPropertySetter = void (QFont::*)(T);
 template <typename T>
@@ -194,31 +203,36 @@ void SetFontProperty<const QString&>(QFont& font, const QVariant& value, const F
 
 bool BaseModel::setData(const QModelIndex& index, const QVariant& value, const int role)
 {
-	if (index.isValid())
+	return index.isValid() ? SetData(index, value, role) : SetData(value, role);
+}
+
+bool BaseModel::SetData(const QModelIndex& index, const QVariant& value, int const role) const
+{
+	auto* item = GetInternalPointer(index);
+	switch (role)
 	{
-		auto* item = GetInternalPointer(index);
-		switch (role)
-		{
-			case Role::CheckState:
-				return item->SetCheckState(value.value<Qt::CheckState>()), true;
+		case Role::CheckState:
+			return item->SetCheckState(value.value<Qt::CheckState>()), true;
 
-			case Qt::EditRole:
-				return true;
+		case Qt::EditRole:
+			return true;
 
-			case Role::Flags:
-				return item->SetFlags(value.value<IDataItem::Flags>()), true;
+		case Role::Flags:
+			return item->SetFlags(value.value<IDataItem::Flags>()), true;
 
 #define BOOKS_COLUMN_ITEM(NAME) case Role::NAME: item->SetData(value.toString(), role - Role::FirstItemColumn); return true;
-				BOOKS_COLUMN_ITEMS_X_MACRO
+			BOOKS_COLUMN_ITEMS_X_MACRO
 #undef BOOKS_COLUMN_ITEM
 
-			default:
-				break;
-		}
-
-		return assert(false && "unexpected role"), false;
+		default:
+			break;
 	}
 
+	return assert(false && "unexpected role"), false;
+}
+
+bool BaseModel::SetData(const QVariant& value, const int role)
+{
 	switch (role)
 	{
 		case Role::CheckableColumn:
@@ -234,25 +248,25 @@ bool BaseModel::setData(const QModelIndex& index, const QVariant& value, const i
 			return Check(value, Qt::Unchecked);
 
 		case Role::ColumnCount:
+		{
+			const auto currentColumnCount = columnCount();
+			const auto nextColumnCount    = value.toInt();
+			if (nextColumnCount > currentColumnCount)
 			{
-				const auto currentColumnCount = columnCount();
-				const auto nextColumnCount    = value.toInt();
-				if (nextColumnCount > currentColumnCount)
-				{
-					beginInsertColumns({}, currentColumnCount, nextColumnCount - currentColumnCount - 1);
-					m_columnCount = nextColumnCount;
-					endInsertColumns();
-					return true;
-				}
-				if (nextColumnCount < currentColumnCount)
-				{
-					beginRemoveColumns({}, nextColumnCount, currentColumnCount - 1);
-					m_columnCount = nextColumnCount;
-					endRemoveColumns();
-					return true;
-				}
-				return false;
+				beginInsertColumns({}, currentColumnCount, nextColumnCount - currentColumnCount - 1);
+				m_columnCount = nextColumnCount;
+				endInsertColumns();
+				return true;
 			}
+			if (nextColumnCount < currentColumnCount)
+			{
+				beginRemoveColumns({}, nextColumnCount, currentColumnCount - 1);
+				m_columnCount = nextColumnCount;
+				endRemoveColumns();
+				return true;
+			}
+			return false;
+		}
 
 		case Role::SetForIds:
 			return m_data && m_data->Enumerate([args = value.value<SetForIdsArg>()](IDataItem& item) {
@@ -277,6 +291,7 @@ bool BaseModel::setData(const QModelIndex& index, const QVariant& value, const i
 
 	return assert(false && "unexpected role"), false;
 }
+
 
 bool BaseModel::removeRows(const int row, const int count, const QModelIndex& parent)
 {

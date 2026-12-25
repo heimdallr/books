@@ -64,6 +64,10 @@ TEST_F(ListModelTest, CreateEmpty)
 	EXPECT_EQ(model->columnCount(), 0);
 	EXPECT_TRUE(model->setData({}, 42, Role::ColumnCount));
 	EXPECT_EQ(model->columnCount(), 42);
+	EXPECT_TRUE(model->setData({}, 4, Role::ColumnCount));
+	EXPECT_EQ(model->columnCount(), 4);
+	EXPECT_FALSE(model->setData({}, 4, Role::ColumnCount));
+	EXPECT_EQ(model->columnCount(), 4);
 }
 
 TEST_F(ListModelTest, CreateNavigation)
@@ -95,6 +99,9 @@ TEST_F(ListModelTest, CreateNavigation)
 		EXPECT_EQ(index.data(), "Title_100500");
 		EXPECT_EQ(model->columnCount(index), 0);
 	}
+
+	EXPECT_TRUE(model->removeRow(0));
+	EXPECT_EQ(model->rowCount(), 1);
 }
 
 TEST_F(ListModelTest, CreateBooks)
@@ -135,8 +142,11 @@ TEST_F(ListModelTest, CreateBooks)
 	EXPECT_FALSE(model->setData({}, QVariant::fromValue(std::set<QString> { "17" }), Role::Check));
 
 	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::set<QString> { "42", "100551" }), Role::Check));
-
 	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Checked);
+	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
+
+	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::set<QString> { "42", "100500", "100551" }), Role::Uncheck));
+	EXPECT_EQ(item42->To<BookItem>()->checkState, Qt::Unchecked);
 	EXPECT_EQ(item100500->To<BookItem>()->checkState, Qt::Unchecked);
 }
 
