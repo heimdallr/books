@@ -92,7 +92,7 @@ QVariant ReviewTreeModel::data(const QModelIndex& index, const int role) const
 IDataItem* ReviewTreeModel::GetInternalPointer(const QModelIndex& index) const
 {
 	if (!index.isValid())
-		return m_data.get();
+		return assert(false), m_data.get();
 
 	auto* item = BaseModel::GetInternalPointer(index);
 	if (item->To<NavigationItem>())
