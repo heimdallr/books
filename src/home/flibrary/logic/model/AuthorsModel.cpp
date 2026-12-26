@@ -7,6 +7,7 @@
 #include "interface/logic/IAuthorAnnotationController.h"
 
 #include "Constant.h"
+#include "QtTypes.h"
 #include "log.h"
 
 using namespace HomeCompa::Flibrary;
@@ -72,7 +73,7 @@ QVariant AuthorsModel::data(const QModelIndex& index, const int role) const
 			return m_impl->authorAnnotationController->GetInfo(author);
 
 		case Qt::TextAlignmentRole:
-			return Qt::AlignRight;
+			return QVariant::fromValue(Qt::AlignRight);
 
 		default:
 			break;
