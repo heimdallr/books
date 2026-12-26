@@ -1,3 +1,4 @@
+#include <QAbstractProxyModel>
 #include <QBrush>
 #include <QColor>
 
@@ -308,6 +309,32 @@ TEST_F(ListModelTest, RemovedItemFont)
 #define FONT_SETTING_SETTER_ITEM(NAME) check(Role::RemovedItemFont_##NAME);
 	FONT_SETTING_SETTER_ITEMS_X_MACRO
 #undef FONT_SETTING_SETTER_ITEM
+}
+
+TEST_F(ListModelTest, Source)
+{
+	const auto model = modelProvider->CreateListModel(CreateNavigationItem("0"));
+	ASSERT_TRUE(!!model);
+
+	const auto* proxy = dynamic_cast<const QAbstractProxyModel*>(model.get());
+	ASSERT_TRUE(!!proxy);
+
+	const auto* source = proxy->sourceModel();
+	ASSERT_TRUE(!!source);
+
+	const auto* proxy2 = dynamic_cast<const QAbstractProxyModel*>(source);
+	ASSERT_TRUE(!!proxy2);
+
+	auto* source2 = proxy2->sourceModel();
+	ASSERT_TRUE(!!source2);
+
+	EXPECT_FALSE(source2->index(100500, 42).isValid());
+	EXPECT_FALSE(source2->parent({}).isValid());
+
+	EXPECT_TRUE(source2->setData({}, 42, Role::ColumnCount));
+	EXPECT_EQ(source2->columnCount(), 42);
+
+	EXPECT_FALSE(source2->removeRow(42));
 }
 
 } // namespace
