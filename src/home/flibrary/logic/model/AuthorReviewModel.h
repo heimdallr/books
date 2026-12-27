@@ -8,6 +8,7 @@
 
 #include "interface/logic/ICollectionProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
+#include "interface/logic/IZipFactory.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -20,6 +21,7 @@ public:
 		const std::shared_ptr<const ISettings>&           settings,
 		const std::shared_ptr<const ICollectionProvider>& collectionProvider,
 		std::shared_ptr<const IDatabaseProvider>          databaseProvider,
+		std::shared_ptr<const IZipFactory>                zipFactory,
 		QObject*                                          parent = nullptr
 	);
 	~AuthorReviewModel() override;

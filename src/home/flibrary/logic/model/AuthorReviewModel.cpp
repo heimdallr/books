@@ -40,19 +40,22 @@ class Model final : public QAbstractListModel
 	using Items = std::vector<Item>;
 
 public:
-	static std::unique_ptr<QAbstractItemModel> Create(const ISettings& settings, const ICollectionProvider& collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider)
+	static std::unique_ptr<QAbstractItemModel>
+	Create(const ISettings& settings, const ICollectionProvider& collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const IZipFactory> zipFactory)
 	{
 		return std::make_unique<Model>(
 			settings.Get(Constant::Settings::SHOW_REMOVED_BOOKS_KEY, false),
 			collectionProvider.ActiveCollectionExists() ? collectionProvider.GetActiveCollection().GetAdditionalFolder() : QString {},
-			std::move(databaseProvider)
+			std::move(databaseProvider),
+			std::move(zipFactory)
 		);
 	}
 
-	Model(const bool showRemoved, const QString& folder, std::shared_ptr<const IDatabaseProvider> databaseProvider)
+	Model(const bool showRemoved, const QString& folder, std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const IZipFactory> zipFactory)
 		: m_showRemoved { showRemoved }
 		, m_folder { folder + "/" + Inpx::REVIEWS_FOLDER }
 		, m_databaseProvider { std::move(databaseProvider) }
+		, m_zipFactory { std::move(zipFactory) }
 	{
 	}
 
@@ -121,25 +124,14 @@ select r.Folder, b.BookID, f.FolderTitle||'#'||b.FileName, b.Title
 
 		Items items;
 
-		std::shared_ptr<const Zip> zip;
-		QString                    folder;
-		const auto                 getZip = [&](const DB::IQuery& query) {
+		std::shared_ptr<const IZip> zip;
+		QString                     folder;
+		const auto                  getZip = [&](const DB::IQuery& query) {
 			if (!Util::Set(folder, QString(query.Get<const char*>(0))))
 				return assert(zip);
 
-			try
-			{
-				zip.reset();
-				zip = std::make_shared<Zip>(m_folder.filePath(folder));
-			}
-			catch (const std::exception& ex)
-			{
-				PLOGE << ex.what();
-			}
-			catch (...)
-			{
-				PLOGE << "unknown error";
-			}
+			zip.reset();
+			zip = m_zipFactory->ReadFile(m_folder.filePath(folder));
 		};
 
 		for (const auto query = db.CreateQuery(queryText, m_showRemoved ? 2 : 1, authorId); const auto& rec : *query)
@@ -149,7 +141,7 @@ select r.Folder, b.BookID, f.FolderTitle||'#'||b.FileName, b.Title
 		return items;
 	}
 
-	void GetReviews(Items& items, const DB::IQuery& query, const Zip& zip) const
+	void GetReviews(Items& items, const DB::IQuery& query, const IZip& zip) const
 	{
 		const auto    bookId = query.Get<long long>(1);
 		const QString uid    = query.Get<const char*>(2);
@@ -189,6 +181,7 @@ private:
 	const bool                                     m_showRemoved;
 	const QDir                                     m_folder;
 	const std::shared_ptr<const IDatabaseProvider> m_databaseProvider;
+	const std::shared_ptr<const IZipFactory>       m_zipFactory;
 	Items                                          m_items;
 };
 
@@ -198,10 +191,11 @@ AuthorReviewModel::AuthorReviewModel(
 	const std::shared_ptr<const ISettings>&           settings,
 	const std::shared_ptr<const ICollectionProvider>& collectionProvider,
 	std::shared_ptr<const IDatabaseProvider>          databaseProvider,
+	std::shared_ptr<const IZipFactory>                zipFactory,
 	QObject*                                          parent
 )
 	: QSortFilterProxyModel(parent)
-	, m_source { Model::Create(*settings, *collectionProvider, std::move(databaseProvider)) }
+	, m_source { Model::Create(*settings, *collectionProvider, std::move(databaseProvider), std::move(zipFactory)) }
 {
 	QSortFilterProxyModel::setSourceModel(m_source.get());
 
