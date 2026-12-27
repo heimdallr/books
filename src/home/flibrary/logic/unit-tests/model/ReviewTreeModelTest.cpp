@@ -103,7 +103,7 @@ TEST_F(ReviewTreeModelTest, Data)
 	auto       root           = factory->CreateBookItem();
 	const auto navigationItem = root->AppendChild(factory->CreateNavigationItem());
 	navigationItem->SetData("NavigationTitle", NavigationItem::Column::Title);
-	auto       reviewItem     = navigationItem->AppendChild(factory->CreateReviewItem());
+	auto reviewItem = navigationItem->AppendChild(factory->CreateReviewItem());
 	reviewItem->SetData("ReviewComment", ReviewItem::Column::Comment);
 	reviewItem->AppendChild(factory->CreateBookItem())->SetData("BookTitle", BookItem::Column::Title);
 	reviewItem->SetId("42");

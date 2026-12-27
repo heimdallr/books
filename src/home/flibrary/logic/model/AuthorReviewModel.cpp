@@ -98,7 +98,7 @@ private:
 	{
 		m_databaseProvider->Execute({ "Get author reviews", [this, authorId](DB::IDatabase& db) {
 										 return [this, items = GetReviews(authorId, db)](size_t) mutable {
-											 ScopedCall resetGuard(
+											 const ScopedCall resetGuard(
 												 [this] {
 													 beginResetModel();
 												 },

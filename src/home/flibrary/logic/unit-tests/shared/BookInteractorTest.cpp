@@ -212,7 +212,7 @@ struct BookInteractorTest<ModeTag<InteractMode::NavigationLink>> : BookInteracto
 
 		const auto navigationLinkImpl = [this, invoker](const int column, const QString& navigationTitle, const bool callRead = false) {
 			EXPECT_CALL(*m_DatabaseProvider, Execute).WillOnce([this](auto&& task, int) {
-				task.task(*database)(0);
+				task.task (*database)(0);
 				return 0;
 			});
 			if (callRead)
