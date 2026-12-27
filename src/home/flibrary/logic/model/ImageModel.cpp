@@ -33,7 +33,7 @@ constexpr auto IMAGE   = QT_TRANSLATE_NOOP("ImageModel", "Image #%1");
 
 TR_DEF
 
-struct Item
+struct ExtractItem
 {
 	int            zipId { -1 };
 	QString        fileName;
@@ -44,7 +44,7 @@ struct Item
 	QImage         fullImage;
 };
 
-using Items = std::vector<Item>;
+using ExtractItems = std::vector<ExtractItem>;
 
 class Extractor
 {
@@ -54,17 +54,17 @@ public:
 	public:
 		virtual ~IObserver() = default;
 
-		virtual void OnItemsCreated(Items items)                           = 0;
+		virtual void OnItemsCreated(ExtractItems items)                    = 0;
 		virtual void OnExtractThumbnailFinished(int row, QByteArray bytes) = 0;
 		virtual void OnExtractViewImageFinished(int row, QByteArray bytes) = 0;
 		virtual void OnExtractSaveFinished(int row, QByteArray bytes)      = 0;
 	};
 
 public:
-	Extractor(int n, QString filePath, IDataItem::Items books, IObserver& observer)
+	Extractor(int n, QString filePath, IDataItem::Items books, IObserver& observer, std::shared_ptr<const IZipFactory> zipFactory)
 		: m_observer { observer }
 	{
-		m_threadPool.enqueue([this, n, filePath = std::move(filePath), books = std::move(books)](size_t&, const std::stop_token& stop) mutable {
+		m_threadPool.enqueue([this, n, filePath = std::move(filePath), books = std::move(books), zipFactory = std::move(zipFactory)](size_t&, const std::stop_token& stop) mutable {
 			if (books.empty() || stop.stop_requested())
 				return;
 
@@ -78,14 +78,12 @@ public:
 			if (stop.stop_requested())
 				return;
 
-			m_zip = TRY(QString("open %1").arg(filePath), [&] {
-				return std::make_unique<Zip>(filePath);
-			});
+			m_zip = zipFactory->ReadFile(filePath);
 
 			if (!m_zip || stop.stop_requested())
 				return;
 
-			Items items;
+			ExtractItems items;
 
 			for (auto&& fileName : m_zip->GetFileNameList())
 			{
@@ -102,7 +100,7 @@ public:
 			if (stop.stop_requested())
 				return;
 
-			std::ranges::sort(items, {}, [](const Item& item) {
+			std::ranges::sort(items, {}, [](const ExtractItem& item) {
 				return std::tuple<const QString&, const QString, const QString, int>(
 					item.book->GetRawData(BookItem::Column::AuthorFull),
 					item.book->GetRawData(BookItem::Column::Title),
@@ -143,9 +141,9 @@ private:
 	}
 
 private:
-	IObserver&                 m_observer;
-	std::unique_ptr<const Zip> m_zip;
-	Util::ThreadPool<>         m_threadPool { Util::ThreadPool<>::Initializer { .threadCount = 1 } };
+	IObserver&                  m_observer;
+	std::unique_ptr<const IZip> m_zip;
+	Util::ThreadPool<>          m_threadPool { Util::ThreadPool<>::Initializer { .threadCount = 1 } };
 };
 
 class Decoder
@@ -162,9 +160,9 @@ public:
 	public:
 		virtual ~IObserver() = default;
 
-		virtual void OnDecodeThumbnailFinished(int row, QImage pixmap) = 0;
-		virtual void OnDecodeViewFinished(int row, QImage pixmap)      = 0;
-		virtual void OnDecodeSaveFinished(int row, QImage pixmap)      = 0;
+		virtual void OnDecodeThumbnailFinished(int row, QImage image) = 0;
+		virtual void OnDecodeViewFinished(int row, QImage image)      = 0;
+		virtual void OnDecodeSaveFinished(int row, QImage image)      = 0;
 	};
 
 	Decoder(const int imageSize, IObserver& observer)
@@ -194,8 +192,9 @@ private:
 		m_threadPool.enqueue(
 			[this, row, needScale, invoker, bytes = std::move(bytes)](size_t&, const std::stop_token&) {
 				auto image = Util::Decode(bytes);
-				if (needScale && std::max(image.width(), image.height()) > m_imageSize)
-					image = image.scaled(m_imageSize, m_imageSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+				if (!image.isNull())
+					if (needScale && std::max(image.width(), image.height()) > m_imageSize)
+						image = image.scaled(m_imageSize, m_imageSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
 
 				std::invoke(invoker, std::ref(m_observer), row, std::move(image));
 			},
@@ -215,15 +214,27 @@ class Model final
     , public Decoder::IObserver
 {
 public:
-	static std::unique_ptr<QAbstractItemModel> Create(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider)
+	static std::unique_ptr<QAbstractItemModel> Create(
+		std::shared_ptr<const ICollectionProvider>   collectionProvider,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<const IZipFactory>           zipFactory
+	)
 	{
-		return std::make_unique<Model>(std::move(collectionProvider), std::move(databaseProvider));
+		return std::make_unique<Model>(std::move(collectionProvider), std::move(databaseProvider), std::move(fileSystemController), std::move(zipFactory));
 	}
 
 public:
-	explicit Model(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider)
+	explicit Model(
+		std::shared_ptr<const ICollectionProvider>   collectionProvider,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<const IZipFactory>           zipFactory
+	)
 		: m_collectionProvider { std::move(collectionProvider) }
 		, m_databaseProvider { std::move(databaseProvider) }
+		, m_fileSystemController { std::move(fileSystemController) }
+		, m_zipFactory { std::move(zipFactory) }
 	{
 		m_imagePlaceholder.load(":/images/image-placeholder.png");
 	}
@@ -245,7 +256,7 @@ private: // QAbstractItemModel
 	}
 
 private: // Extractor::IObserver
-	void OnItemsCreated(Items items) override
+	void OnItemsCreated(ExtractItems items) override
 	{
 		if (items.empty())
 			return;
@@ -282,9 +293,9 @@ private: // Extractor::IObserver
 private: // Decoder::IObserver
 	void OnDecodeThumbnailFinished(const int row, QImage image) override
 	{
-		m_forwarder.Forward([this, row, pixmap = std::move(image)]() mutable {
+		m_forwarder.Forward([this, row, image = std::move(image)]() mutable {
 			auto& item       = m_items[static_cast<size_t>(row)];
-			item.image       = std::move(pixmap);
+			item.image       = std::move(image);
 			const auto index = this->index(row, 0);
 			emit       dataChanged(index, index, { Qt::DecorationRole });
 		});
@@ -292,8 +303,8 @@ private: // Decoder::IObserver
 
 	void OnDecodeViewFinished(const int row, QImage image) override
 	{
-		m_forwarder.Forward([this, row, pixmap = std::move(image)]() mutable {
-			m_imageRequested         = std::move(pixmap);
+		m_forwarder.Forward([this, row, image = std::move(image)]() mutable {
+			m_imageRequested         = std::move(image);
 			m_imageRequestedFileName = m_items[static_cast<size_t>(row)].fileName;
 			const auto index         = this->index(row, 0);
 			emit       dataChanged(index, index, { ImageModelRole::Image });
@@ -303,8 +314,8 @@ private: // Decoder::IObserver
 	void OnDecodeSaveFinished(int row, QImage image) override
 	{
 		if (m_saveRunning)
-			m_forwarder.Forward([this, row, pixmap = std::move(image)]() mutable {
-				m_items[static_cast<size_t>(row)].fullImage = std::move(pixmap);
+			m_forwarder.Forward([this, row, image = std::move(image)]() mutable {
+				m_items[static_cast<size_t>(row)].fullImage = std::move(image);
 				const auto index                            = this->index(row, 0);
 				emit       dataChanged(index, index, { ImageModelRole::Save });
 				m_items[static_cast<size_t>(row)].fullImage = {};
@@ -430,7 +441,7 @@ private:
 
 		std::unordered_map<QString, IDataItem::Items> folders;
 
-		const auto enumerate = [&folders, rootFolder = m_collectionProvider->GetActiveCollection().GetFolder()](const IDataItem& parent, const auto& r) -> void {
+		const auto enumerate = [this, &folders, rootFolder = m_collectionProvider->GetActiveCollection().GetFolder()](const IDataItem& parent, const auto& r) -> void {
 			static constexpr const char* FOLDERS[] { Global::COVERS, Global::IMAGES };
 			for (size_t i = 0, sz = parent.GetChildCount(); i < sz; ++i)
 			{
@@ -440,7 +451,7 @@ private:
 					for (const auto* folder : FOLDERS)
 					{
 						const auto filePath = QString("%1/%2/%3.zip").arg(rootFolder, folder, folderName);
-						if (QFile::exists(filePath))
+						if (m_fileSystemController->Exists(filePath))
 							folders[filePath].emplace_back(child);
 					}
 				}
@@ -454,7 +465,7 @@ private:
 
 		m_decoder = std::make_unique<Decoder>(m_imageSize, *this);
 		for (int n = 0; auto&& [filePath, books] : folders)
-			m_extractors.emplace_back(std::make_unique<Extractor>(n++, filePath, std::move(books), *this));
+			m_extractors.emplace_back(std::make_unique<Extractor>(n++, filePath, std::move(books), *this, m_zipFactory));
 	}
 
 	void Prepare(const int row)
@@ -465,9 +476,11 @@ private:
 	}
 
 private:
-	Util::FunctorExecutionForwarder            m_forwarder;
-	std::shared_ptr<const ICollectionProvider> m_collectionProvider;
-	std::shared_ptr<const IDatabaseProvider>   m_databaseProvider;
+	Util::FunctorExecutionForwarder              m_forwarder;
+	std::shared_ptr<const ICollectionProvider>   m_collectionProvider;
+	std::shared_ptr<const IDatabaseProvider>     m_databaseProvider;
+	std::shared_ptr<const IFileSystemController> m_fileSystemController;
+	std::shared_ptr<const IZipFactory>           m_zipFactory;
 
 	int                     m_imageSize { -1 };
 	IDataItem::Ptr          m_bookRoot;
@@ -478,9 +491,9 @@ private:
 	std::unique_ptr<Decoder>                m_decoder;
 	std::vector<std::unique_ptr<Extractor>> m_extractors;
 
-	Items   m_items;
-	QImage  m_imagePlaceholder, m_imagePlaceholderScaled, m_imageRequested;
-	QString m_imageRequestedFileName;
+	ExtractItems m_items;
+	QImage       m_imagePlaceholder, m_imagePlaceholderScaled, m_imageRequested;
+	QString      m_imageRequestedFileName;
 
 	std::atomic_bool m_saveRunning { false };
 };
@@ -488,15 +501,27 @@ private:
 class ModelFiltered final : public QSortFilterProxyModel
 {
 public:
-	static std::unique_ptr<QAbstractItemModel> Create(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider, QObject* parent = nullptr)
+	static std::unique_ptr<QAbstractItemModel> Create(
+		std::shared_ptr<const ICollectionProvider>   collectionProvider,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<const IZipFactory>           zipFactory,
+		QObject*                                     parent = nullptr
+	)
 	{
-		return std::make_unique<ModelFiltered>(std::move(collectionProvider), std::move(databaseProvider), parent);
+		return std::make_unique<ModelFiltered>(std::move(collectionProvider), std::move(databaseProvider), std::move(fileSystemController), std::move(zipFactory), parent);
 	}
 
 public:
-	ModelFiltered(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider, QObject* parent)
+	ModelFiltered(
+		std::shared_ptr<const ICollectionProvider>   collectionProvider,
+		std::shared_ptr<const IDatabaseProvider>     databaseProvider,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<const IZipFactory>           zipFactory,
+		QObject*                                     parent
+	)
 		: QSortFilterProxyModel(parent)
-		, m_sourceModel { Model::Create(std::move(collectionProvider), std::move(databaseProvider)) }
+		, m_sourceModel { Model::Create(std::move(collectionProvider), std::move(databaseProvider), std::move(fileSystemController), std::move(zipFactory)) }
 	{
 		QSortFilterProxyModel::setSourceModel(m_sourceModel.get());
 	}
@@ -542,8 +567,13 @@ private:
 
 } // namespace
 
-ImageModel::ImageModel(std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<const IDatabaseProvider> databaseProvider)
-	: m_model { ModelFiltered::Create(std::move(collectionProvider), std::move(databaseProvider)) }
+ImageModel::ImageModel(
+	std::shared_ptr<const ICollectionProvider>   collectionProvider,
+	std::shared_ptr<const IDatabaseProvider>     databaseProvider,
+	std::shared_ptr<const IFileSystemController> fileSystemController,
+	std::shared_ptr<const IZipFactory>           zipFactory
+)
+	: m_model { ModelFiltered::Create(std::move(collectionProvider), std::move(databaseProvider), std::move(fileSystemController), std::move(zipFactory)) }
 {
 	QIdentityProxyModel::setSourceModel(m_model.get());
 }
