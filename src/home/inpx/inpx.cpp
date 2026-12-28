@@ -1055,10 +1055,19 @@ std::pair<Genres, Dictionary> ReadGenres(DB::IDatabase& db, const QString& genre
 	assert(n == std::size(genres));
 
 	auto [iniGenres, iniIndex] = LoadGenres(genresFileName);
-	for (const auto& genre : iniGenres)
+	for (auto& genre : iniGenres)
 	{
 		if (index.contains(genre.code))
 			continue;
+
+		if (const auto parentIndex = index.find(genre.parentCode))
+		{
+			if (const auto it = children.find(genres[*parentIndex].dbCode); it != children.end())
+			{
+				genre.dbCode = QString("%1.%2").arg(it->first).arg(it->second.size() + 1, 3, 10, QChar { '0' });
+				it->second.emplace_back(std::size(genres));
+			}
+		}
 
 		index.emplace(genre.code, std::size(genres));
 		genres.push_back(genre);
