@@ -9,6 +9,8 @@
 #include "interface/logic/ILogicFactory.h"
 #include "interface/logic/IProgressController.h"
 
+#include "util/ImageRestore.h"
+
 namespace HomeCompa::Flibrary {
 
 class InpxGenerator : public IInpxGenerator
@@ -19,6 +21,7 @@ public:
 	InpxGenerator(
 		const std::shared_ptr<const ISettings>&     settings,
 		const std::shared_ptr<const ILogicFactory>& logicFactory,
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 		std::shared_ptr<const ICollectionProvider>  collectionProvider,
 		std::shared_ptr<const IDatabaseProvider>    databaseProvider,
 		std::shared_ptr<IMainProgressController>    progressController

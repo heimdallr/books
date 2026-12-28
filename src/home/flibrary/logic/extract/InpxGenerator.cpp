@@ -224,6 +224,7 @@ public:
 };
 
 void Unpack(
+	const Util::IImageRestorer&                 imageRestorer,
 	const std::filesystem::path&                archiveFolder,
 	const QString&                              dstFolder,
 	const BookInfoList&                         bookInfoLists,
@@ -246,7 +247,7 @@ void Unpack(
 
 		auto       fileName = book.book->GetRawData(BookItem::Column::FileName);
 		const auto input    = zip.Read(fileName);
-		const auto bytes    = Util::PrepareToExport(input->GetStream(), archivePath, fileName, settings, encoding);
+		const auto bytes    = imageRestorer.PrepareToExport(input->GetStream(), archivePath, fileName, settings, encoding);
 		if (const auto it = idToFileName.find(book.book->GetId()); it != idToFileName.end())
 			fileName = it->second;
 
@@ -350,12 +351,14 @@ class InpxGenerator::Impl final : public IProgress
 public:
 	Impl(
 		const std::shared_ptr<const ILogicFactory>& logicFactory,
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 		std::shared_ptr<const ICollectionProvider>  collectionProvider,
 		std::shared_ptr<const IDatabaseProvider>    databaseProvider,
 		std::shared_ptr<IProgressController>        progressController,
 		QString                                     encoding
 	)
 		: m_logicFactory { logicFactory }
+		, m_imageRestorer { std::move(imageRestorer) }
 		, m_collectionProvider { std::move(collectionProvider) }
 		, m_databaseProvider { std::move(databaseProvider) }
 		, m_progressController { std::move(progressController) }
@@ -520,7 +523,7 @@ private:
 		return Util::IExecutor::Task { std::move(taskName), [this, books = std::move(books)](auto&) mutable {
 										  try
 										  {
-											  Unpack(m_archiveFolder, m_tmpFolder, books, m_idToFileName, *this, *m_settingsStub, m_encoding);
+											  Unpack(*m_imageRestorer, m_archiveFolder, m_tmpFolder, books, m_idToFileName, *this, *m_settingsStub, m_encoding);
 										  }
 										  catch (const std::exception& ex)
 										  {
@@ -708,6 +711,7 @@ private:
 
 private:
 	std::weak_ptr<const ILogicFactory>                      m_logicFactory;
+	std::shared_ptr<const Util::IImageRestorer>             m_imageRestorer;
 	std::shared_ptr<const ICollectionProvider>              m_collectionProvider;
 	std::shared_ptr<const IDatabaseProvider>                m_databaseProvider;
 	std::shared_ptr<const ISettings>                        m_settingsStub;
@@ -738,11 +742,12 @@ private:
 InpxGenerator::InpxGenerator(
 	const std::shared_ptr<const ISettings>&     settings,
 	const std::shared_ptr<const ILogicFactory>& logicFactory,
+	std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 	std::shared_ptr<const ICollectionProvider>  collectionProvider,
 	std::shared_ptr<const IDatabaseProvider>    databaseProvider,
 	std::shared_ptr<IMainProgressController>    progressController
 )
-	: m_impl(logicFactory, std::move(collectionProvider), std::move(databaseProvider), std::move(progressController), settings->Get(EXPORT_ENCODING_KEY, QString {}))
+	: m_impl(logicFactory, std::move(imageRestorer), std::move(collectionProvider), std::move(databaseProvider), std::move(progressController), settings->Get(EXPORT_ENCODING_KEY, QString {}))
 {
 	PLOGV << "InpxGenerator created";
 }

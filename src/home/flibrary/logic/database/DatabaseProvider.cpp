@@ -258,7 +258,11 @@ private:
 	std::shared_ptr<Util::IExecutor>                         m_executor;
 };
 
-DatabaseProvider::DatabaseProvider(const std::shared_ptr<ILogicFactory>& logicFactory, const std::shared_ptr<const ICollectionProvider>& collectionProvider, std::shared_ptr<const DB::IFactory> databaseFactory)
+DatabaseProvider::DatabaseProvider(
+	const std::shared_ptr<ILogicFactory>&             logicFactory,
+	const std::shared_ptr<const ICollectionProvider>& collectionProvider,
+	std::shared_ptr<const DB::IFactory>               databaseFactory
+)
 	: m_impl(std::make_unique<Impl>(*logicFactory, *collectionProvider, std::move(databaseFactory)))
 {
 	PLOGV << "DatabaseUser created";

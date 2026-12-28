@@ -30,18 +30,18 @@ using namespace Flibrary;
 
 namespace {
 
-std::unordered_map<long long, double> ReadRates(const ISettings& settings, const ICollectionProvider& collectionProvider, const IDatabaseProvider& databaseProvider)
+std::unordered_map<long long, double> ReadRates(const ISettings& settings, const ICollectionProvider& collectionProvider, const IDatabaseProvider& databaseProvider, const IZipFactory& zipFactory)
 {
 	if (!collectionProvider.ActiveCollectionExists())
 		return {};
 
-	if (settings.Get(Constant::Settings::PREFER_LIBRATE_VIEW_PRECISION_KEY, Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT) <= Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT)
-		return {};
+	[[maybe_unused]] const auto precision = settings.Get(Constant::Settings::PREFER_LIBRATE_VIEW_PRECISION_KEY, Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT);
+	assert(precision > Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT);
 
 	const auto additionalFileName = collectionProvider.GetActiveCollection().GetAdditionalFolder() + "/" + Inpx::REVIEWS_FOLDER + "/" + Inpx::REVIEWS_ADDITIONAL_ARCHIVE_NAME;
 
 	const auto zip = TRY(QString("open %1").arg(additionalFileName), [&] {
-		return std::make_unique<Zip>(additionalFileName);
+		return zipFactory.ReadFile(additionalFileName);
 	});
 
 	if (!zip)
@@ -79,8 +79,11 @@ std::unordered_map<long long, double> ReadRates(const ISettings& settings, const
 
 	const auto db = databaseProvider.GetDatabase();
 	for (const auto query = db->CreateQuery("select b.BookID, f.FolderTitle||'#'||b.FileName from Books_View b join Folders f on f.FolderID = b.FolderID"); const auto& rec : *query)
-		if (const auto it = additionalRates.find(rec.Get<const char*>(1)); it != additionalRates.end())
-			rate.try_emplace(rec.Get<long long>(0), it->second);
+	{
+		const auto [id, file] = rec.Get<long long, const char*>();
+		if (const auto it = additionalRates.find(file); it != additionalRates.end())
+			rate.try_emplace(id, it->second);
+	}
 
 	return rate;
 }
@@ -138,8 +141,8 @@ struct LibRateProviderDouble::Impl
 	const int                                   precision;
 	const int                                   power { GetPower(precision) };
 
-	Impl(const ISettings& settings, const ICollectionProvider& collectionProvider, const IDatabaseProvider& databaseProvider)
-		: rate { ReadRates(settings, collectionProvider, databaseProvider) }
+	Impl(const ISettings& settings, const ICollectionProvider& collectionProvider, const IDatabaseProvider& databaseProvider, const IZipFactory& zipFactory)
+		: rate { ReadRates(settings, collectionProvider, databaseProvider, zipFactory) }
 		, colors { ReadColors(settings) }
 		, precision { settings.Get(Constant::Settings::PREFER_LIBRATE_VIEW_PRECISION_KEY, 0) }
 	{
@@ -149,9 +152,10 @@ struct LibRateProviderDouble::Impl
 LibRateProviderDouble::LibRateProviderDouble(
 	const std::shared_ptr<const ISettings>&           settings,
 	const std::shared_ptr<const ICollectionProvider>& collectionProvider,
-	const std::shared_ptr<const IDatabaseProvider>&   databaseProvider
+	const std::shared_ptr<const IDatabaseProvider>&   databaseProvider,
+	const std::shared_ptr<const IZipFactory>&         zipFactory
 )
-	: m_impl(*settings, *collectionProvider, *databaseProvider)
+	: m_impl(*settings, *collectionProvider, *databaseProvider, *zipFactory)
 {
 }
 

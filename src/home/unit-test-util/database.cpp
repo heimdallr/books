@@ -8,12 +8,14 @@
 #include "fnd/StrUtil.h"
 
 #include "database/interface/IDatabase.h"
+#include "database/interface/ITransaction.h"
 
 #include "interface/logic/IDatabaseProvider.h"
 
 #include "database/factory/Factory.h"
 #include "inpx/InpxConstant.h"
 #include "inpx/inpx.h"
+#include "logic/database/DatabaseUtil.h"
 #include "util/Fb2InpxParser.h"
 
 #include "log.h"
@@ -21,9 +23,11 @@
 
 namespace HomeCompa::Test {
 
+namespace {
+
 QByteArray GetBookData()
 {
-	QStringList data {
+	const QStringList data {
 		"LastName,FirstName,MiddleName [NickName]:", "sf:", "BookTitle", "SeriesTitle", "42", "100500", "2001000", "100500", "0", "fb2", "1974-01-01", "0", "sq", "4", "story:", "2006", "flibusta"
 	};
 	return data.join(Util::Fb2InpxParser::FIELDS_SEPARATOR).append(Util::Fb2InpxParser::FIELDS_SEPARATOR).toUtf8();
@@ -35,6 +39,26 @@ void AddFile(IZipFileController& zipFiles, const QString& fileName)
 	if (!file.open(QIODevice::ReadOnly))
 		throw std::ios_base::failure(std::format("cannot read from {}", fileName));
 	zipFiles.AddFile(QFileInfo(fileName).fileName(), file.readAll());
+}
+
+}
+
+CollectionContent GetCollectionContent(DB::IDatabase& db)
+{
+	const auto query = db.CreateQuery(
+		R"(
+select b.BookID, al.AuthorID, sl.SeriesID, gl.GenreCode, kl.KeywordID
+, b.Title, )" FLIBRARY_SQL_FULL_AUTHOR_NAME R"(, s.SeriesTitle, g.FB2Code, k.KeywordTitle, b.Lang
+from Books b 
+join Author_List al on al.BookID = b.BookID join Authors a on a.AuthorID = al.AuthorID
+join Series_List sl on sl.BookID = b.BookID join Series s on s.SeriesID = sl.SeriesID
+join Genre_List gl on gl.BookID = b.BookID join Genres g on g.GenreCode = gl.GenreCode
+join Keyword_List kl on kl.BookID = b.BookID join Keywords k on k.KeywordID = kl.KeywordID
+)"
+	);
+	query->Execute();
+	assert(!query->Eof());
+	return std::make_from_tuple<CollectionContent>(query->Get<long long, long long, long long, QString, long long, QString, QString, QString, QString, QString, QString>());
 }
 
 template <Details::ExportedDatabaseType T>
@@ -79,6 +103,11 @@ std::unique_ptr<T> CreateDatabase()
 		});
 
 		eventLoop.exec();
+
+		const auto tr = db->CreateTransaction();
+		tr->CreateCommand("CREATE TABLE IF NOT EXISTS History (BookID INTEGER PRIMARY KEY NOT NULL, CreatedAt DATETIME NOT NULL)")->Execute();
+		tr->CreateCommand("CREATE INDEX IF NOT EXISTS IX_History_BookID ON History (BookID)")->Execute();
+		tr->Commit();
 
 		return DB::Factory::Create<T>(DB::IFactory::Impl::Sqlite, std::format(R"(path="{}")", dbPath));
 	}

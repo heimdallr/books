@@ -1,5 +1,7 @@
 #pragma once
 
+#include <qnamespace.h>
+
 namespace HomeCompa::Flibrary {
 
 struct ImageModelRole

@@ -256,8 +256,8 @@ public:
 class IScriptControllerProvider // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
-	virtual ~IScriptControllerProvider()                             = default;
-	virtual std::shared_ptr<IScriptController> GetScriptController() = 0;
+	virtual ~IScriptControllerProvider()                                   = default;
+	virtual std::shared_ptr<IScriptController> GetScriptController() const = 0;
 };
 
 class IFillTemplateConverter // NOLINT(cppcoreguidelines-special-member-functions)

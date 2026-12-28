@@ -37,6 +37,12 @@ protected:
 private:
 	virtual bool Check(const QVariant& value, Qt::CheckState checked) = 0;
 
+private:
+	QVariant        GetData(const QModelIndex& index, int role) const;
+	static QVariant GetData(int role);
+	bool            SetData(const QModelIndex& index, const QVariant& value, int role) const;
+	bool            SetData(const QVariant& value, int role);
+
 protected:
 	IDataItem::Ptr                          m_data;
 	std::shared_ptr<const ILibRateProvider> m_libRateProvider;

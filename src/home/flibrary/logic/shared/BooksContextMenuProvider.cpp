@@ -2,8 +2,6 @@
 
 #include <ranges>
 
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QMimeData>
 #include <QPointer>
 #include <QTemporaryDir>
@@ -21,12 +19,14 @@
 #include "interface/constants/ProductConstant.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
+#include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
+#include "interface/logic/IGroupController.h"
 #include "interface/logic/IInpxGenerator.h"
+#include "interface/ui/IClipboard.h"
 
-#include "ChangeNavigationController/GroupController.h"
 #include "database/DatabaseUtil.h"
-#include "extract/BooksExtractor.h"
+#include "util/bookhash/flihash.h"
 #include "util/language.h"
 
 #include "Constant.h"
@@ -210,10 +210,16 @@ void CreateHashMenu(const IDataItem::Ptr& root, const ITreeViewController::Reque
 		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HashCompareEnabled)).toString(), MenuItem::Column::Enabled);
 }
 
-void CreateTreeMenu(const IDataItem::Ptr& root, const ITreeViewController::RequestContextMenuOptions options)
+void AddTreeMenuItemsImpl(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options)
 {
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::IsTree))
-		BooksContextMenuProvider::AddTreeMenuItems(AddMenuItem(root, TREE, Tr(TREE)), options);
+	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeCollapsed))
+		AddMenuItem(parent, TREE_EXPAND, Tr(TREE_EXPAND), BooksMenuAction::Expand);
+	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeExpanded))
+		AddMenuItem(parent, TREE_COLLAPSE, Tr(TREE_COLLAPSE), BooksMenuAction::Collapse);
+	AddMenuItem(parent, Loc::TREE_COLLAPSE_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_COLLAPSE_ALL), BooksMenuAction::CollapseAll)
+		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasExpanded)).toString(), MenuItem::Column::Enabled);
+	AddMenuItem(parent, Loc::TREE_EXPAND_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_EXPAND_ALL), BooksMenuAction::ExpandAll)
+		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasCollapsed)).toString(), MenuItem::Column::Enabled);
 }
 
 } // namespace
@@ -278,7 +284,9 @@ public:
 				  }
 
 				  CreateCheckMenu(result);
-				  CreateTreeMenu(result, options);
+				  if (!!(options & ITreeViewController::RequestContextMenuOptions::IsTree))
+					  AddTreeMenuItemsImpl(AddMenuItem(result, TREE, Tr(TREE)), options);
+
 				  CreateChangeLangMenu(result, currentLocale);
 				  CreateHashMenu(result, options);
 
@@ -409,7 +417,7 @@ private: // IContextMenuHandler
 
 	void AddToGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::AddToGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::AddToGroup);
 	}
 
 	void MoveToNewGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -419,12 +427,12 @@ private: // IContextMenuHandler
 
 	void MoveToGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::MoveToGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::MoveToGroup);
 	}
 
 	void RemoveFromGroup(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		GroupAction(model, index, indexList, std::move(item), std::move(callback), &GroupController::RemoveFromGroup);
+		GroupAction(model, index, indexList, std::move(item), std::move(callback), &IGroupController::RemoveFromGroup);
 	}
 
 	void RemoveFromAllGroups(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -476,17 +484,17 @@ private: // IContextMenuHandler
 
 	void SendAsArchive(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractAsArchives, { .dstPathSuffix = ".zip" });
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractAsArchives, { .dstPathSuffix = ".zip" });
 	}
 
 	void SendAsIs(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractAsIs);
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractAsIs);
 	}
 
 	void SendUnpack(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
 	{
-		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &BooksExtractor::ExtractUnpack);
+		SendAsImpl(model, index, indexList, std::move(item), std::move(callback), &IBooksExtractor::ExtractUnpack);
 	}
 
 	void SendAsInpxCollection(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList, IDataItem::Ptr item, Callback callback) const override
@@ -511,7 +519,7 @@ private: // IContextMenuHandler
 			indexList,
 			std::move(item),
 			std::move(callback),
-			&BooksExtractor::ExtractAsScript,
+			&IBooksExtractor::ExtractAsScript,
 			QString("%1/%2").arg(IScriptController::GetMacro(IScriptController::Macro::UserDestinationFolder)).arg(IScriptController::GetMacro(IScriptController::Macro::FileName)),
 			hasUserDestinationFolder,
 			{ .tempFolder = true, .createFillTemplateConverterParameter = true }
@@ -573,19 +581,21 @@ private: // IContextMenuHandler
 		const auto& executorRef = *executor;
 		executorRef(
 			{ "calculate book hashes",
-			  [item         = std::move(item),
+			  [this,
+			   item         = std::move(item),
 			   callback     = std::move(callback),
 			   executor     = std::move(executor),
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
 			   selectedBook = std::make_pair(index.data(Role::Folder).toString(), index.data(Role::FileName)),
 			   books        = std::move(books),
+			   bookHasher   = ILogicFactory::Lock(m_logicFactory)->CreateBookHasher(),
 			   progressItem = std::move(progressItem)](auto&) mutable {
 				  std::set<QString>  ids;
 				  Util::BookHashItem toClipboard;
 				  for (auto&& book : books)
 				  {
 					  ids.emplace(book.front());
-					  auto hash = Util::GetHash(folder, std::move(book.front()), book.back());
+					  auto hash = bookHasher->GetHash(folder, std::move(book.front()), book.back());
 					  PLOGI << hash;
 					  if (hash.folder == selectedBook.first && hash.file == selectedBook.second)
 						  toClipboard = std::move(hash);
@@ -594,11 +604,11 @@ private: // IContextMenuHandler
 					  if (progressItem->IsStopped())
 						  break;
 				  }
-				  auto serialized = Serialize(toClipboard);
-				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
+				  auto serialized = bookHasher->Serialize(toClipboard);
+				  return [this, item = std::move(item), callback = std::move(callback), executor = std::move(executor), serialized = std::move(serialized), ids = std::move(ids)](size_t) {
 					  auto* data = new QMimeData;
 					  data->setData(Constant::BOOK_HASH_MIME_DATA_TYPE, serialized);
-					  QGuiApplication::clipboard()->setMimeData(data);
+					  m_uiFactory->CreateClipboard()->SetMimeData(data);
 					  callback(item, ids);
 				  };
 			  } }
@@ -610,27 +620,30 @@ private: // IContextMenuHandler
 		auto logicFactory = ILogicFactory::Lock(m_logicFactory);
 		auto books        = logicFactory->GetSelectedBookIds(model, index, indexList, { Role::Folder, Role::FileName });
 		assert(IsOneOf(static_cast<int>(books.size()), 1, 2));
+		auto bookHasher = ILogicFactory::Lock(m_logicFactory)->CreateBookHasher();
 
-		auto getHash = [](const auto& folder, const auto& book) {
-			return Util::GetHash(folder, book.front(), book.back());
+		auto getHash = [bookHasher](const auto& folder, const auto& book) {
+			return bookHasher->GetHash(folder, book.front(), book.back());
 		};
 
 		std::shared_ptr executor    = logicFactory->GetExecutor();
 		const auto&     executorRef = *executor;
 		executorRef(
 			{ "compare book hashes",
-			  [item         = std::move(item),
+			  [this,
+			   item         = std::move(item),
 			   callback     = std::move(callback),
 			   executor     = std::move(executor),
 			   folder       = m_collectionProvider->GetActiveCollection().GetFolder(),
 			   selectedBook = std::make_pair(index.data(Role::Folder).toString(), index.data(Role::FileName)),
 			   books        = std::move(books),
+			   bookHasher   = std::move(bookHasher),
 			   getHash      = std::move(getHash)](auto&) mutable {
-				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [] {
-					  const auto data = QGuiApplication::clipboard()->mimeData();
+				  auto lhs = books.size() > 1 ? getHash(folder, books.front()) : [&] {
+					  const auto data = m_uiFactory->CreateClipboard()->GetMimeData();
 					  assert(data && data->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE));
 					  const auto bytes = data->data(Constant::BOOK_HASH_MIME_DATA_TYPE);
-					  return Util::Deserialize(bytes);
+					  return bookHasher->Deserialize(bytes);
 				  }(), rhs = getHash(folder, books.back());
 
 				  const auto updateItem = [](Util::BookHashItem& bookHashItem) {
@@ -649,7 +662,7 @@ private: // IContextMenuHandler
 				  updateItem(lhs);
 				  updateItem(rhs);
 
-				  auto     result = Compare(lhs, rhs).join('\n');
+				  auto     result = bookHasher->Compare(lhs, rhs).join('\n');
 				  std::set ids { books.front().front(), books.front().back() };
 
 				  return [item = std::move(item), callback = std::move(callback), executor = std::move(executor), result = std::move(result), ids = std::move(ids)](size_t) {
@@ -663,8 +676,7 @@ private: // IContextMenuHandler
 	void ClearHistory(QAbstractItemModel*, const QModelIndex&, const QList<QModelIndex>&, IDataItem::Ptr item, Callback callback) const override
 	{
 		m_databaseProvider->ExecuteWritable({ "Clear history", [this, item = std::move(item), callback = std::move(callback)](DB::IDatabaseWritable& db) mutable {
-												 const auto lang = item->GetData(MenuItem::Column::Parameter).toStdString();
-												 const auto tr   = db.CreateTransaction();
+												 const auto tr = db.CreateTransaction();
 												 tr->CreateCommand(std::format("delete from {}", DatabaseUtil::GetHistoryTableName(*m_settings)))->Execute();
 												 tr->Commit();
 												 return [this, item = std::move(item), callback = std::move(callback)](size_t) {
@@ -686,7 +698,7 @@ private:
 	{
 		auto idList = ILogicFactory::Lock(m_logicFactory)->GetSelectedBookIds(model, index, indexList, { Role::Id });
 		if (idList.empty())
-			return;
+			return callback(item, {});
 
 		std::transform(std::next(idList.begin()), idList.end(), std::back_inserter(idList.front()), [](auto& id) {
 			return std::move(id.front());
@@ -717,13 +729,13 @@ private:
 	}
 
 	void SendAsImpl(
-		QAbstractItemModel*           model,
-		const QModelIndex&            index,
-		const QList<QModelIndex>&     indexList,
-		IDataItem::Ptr                item,
-		Callback                      callback,
-		const BooksExtractor::Extract f,
-		const SendSettings&           sendSettings = {}
+		QAbstractItemModel*            model,
+		const QModelIndex&             index,
+		const QList<QModelIndex>&      indexList,
+		IDataItem::Ptr                 item,
+		Callback                       callback,
+		const IBooksExtractor::Extract f,
+		const SendSettings&            sendSettings = {}
 	) const
 	{
 		auto       outputFileNameTemplate = m_settings->Get(Constant::Settings::EXPORT_TEMPLATE_KEY, IScriptController::GetDefaultOutputFileNameTemplate());
@@ -732,15 +744,15 @@ private:
 	}
 
 	void Send(
-		QAbstractItemModel*           model,
-		const QModelIndex&            index,
-		const QList<QModelIndex>&     indexList,
-		IDataItem::Ptr                item,
-		Callback                      callback,
-		const BooksExtractor::Extract f,
-		const QString&                outputFileNameTemplate,
-		const bool                    dstFolderRequired,
-		const SendSettings&           sendSettings
+		QAbstractItemModel*            model,
+		const QModelIndex&             index,
+		const QList<QModelIndex>&      indexList,
+		IDataItem::Ptr                 item,
+		Callback                       callback,
+		const IBooksExtractor::Extract f,
+		const QString&                 outputFileNameTemplate,
+		const bool                     dstFolderRequired,
+		const SendSettings&            sendSettings
 	) const
 	{
 		auto dir = dstFolderRequired ? m_uiFactory->GetExistingDirectory(Constant::Settings::EXPORT_DIALOG_KEY, Loc::SELECT_SEND_TO_FOLDER) : QString();
@@ -794,11 +806,11 @@ private:
 		});
 	}
 
-	GroupController::Ids GetSelected(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
+	IGroupController::Ids GetSelected(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
 	{
 		auto selected = ILogicFactory::Lock(m_logicFactory)->GetSelectedBookIds(model, index, indexList, { Role::Id });
 
-		GroupController::Ids ids;
+		IGroupController::Ids ids;
 		ids.reserve(selected.size());
 		std::ranges::transform(selected, std::inserter(ids, ids.end()), [](const auto& item) {
 			return item.front().toLongLong();
@@ -900,18 +912,6 @@ private:
 	const int                                             m_starSymbol { m_settings->Get(Constant::Settings::PREFER_USER_RATE_STAR_SYMBOL_KEY, Constant::Settings::STAR_SYMBOL_DEFAULT) };
 };
 
-void BooksContextMenuProvider::AddTreeMenuItems(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options)
-{
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeCollapsed))
-		AddMenuItem(parent, TREE_EXPAND, Tr(TREE_EXPAND), BooksMenuAction::Expand);
-	if (!!(options & ITreeViewController::RequestContextMenuOptions::NodeExpanded))
-		AddMenuItem(parent, TREE_COLLAPSE, Tr(TREE_COLLAPSE), BooksMenuAction::Collapse);
-	AddMenuItem(parent, Loc::TREE_COLLAPSE_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_COLLAPSE_ALL), BooksMenuAction::CollapseAll)
-		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasExpanded)).toString(), MenuItem::Column::Enabled);
-	AddMenuItem(parent, Loc::TREE_EXPAND_ALL, Loc::Tr(Loc::CONTEXT_MENU, Loc::TREE_EXPAND_ALL), BooksMenuAction::ExpandAll)
-		->SetData(QVariant(!!(options & ITreeViewController::RequestContextMenuOptions::HasCollapsed)).toString(), MenuItem::Column::Enabled);
-}
-
 BooksContextMenuProvider::BooksContextMenuProvider(
 	const std::shared_ptr<const ILogicFactory>& logicFactory,
 	std::shared_ptr<const ISettings>            settings,
@@ -952,4 +952,9 @@ void BooksContextMenuProvider::OnContextMenuTriggered(QAbstractItemModel* model,
 {
 	const auto invoker = FindSecond(MENU_HANDLERS, item->GetData(MenuItem::Column::Id).toInt());
 	std::invoke(invoker, *m_impl, model, std::cref(index), std::cref(indexList), std::move(item), std::move(callback));
+}
+
+void BooksContextMenuProvider::AddTreeMenuItems(const IDataItem::Ptr& parent, const ITreeViewController::RequestContextMenuOptions options) const
+{
+	AddTreeMenuItemsImpl(parent, options);
 }

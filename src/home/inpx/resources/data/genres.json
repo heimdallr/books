@@ -1113,6 +1113,10 @@
                 "id": "nonf_biography"
             },
             {
+                "description": "Автобиографии",
+                "id": "auto_biography"
+            },
+            {
                 "description": "Музыканты. Композиторы. Художники",
                 "id": "about_musicians"
             },

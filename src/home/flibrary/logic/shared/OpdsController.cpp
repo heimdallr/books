@@ -10,8 +10,6 @@
 
 #include "interface/constants/ProductConstant.h"
 
-#include "platform/PlatformUtil.h"
-
 #include "log.h"
 
 using namespace HomeCompa;
@@ -28,12 +26,15 @@ QString GetOpdsPath()
 
 } // namespace
 
-struct OpdsController::Impl : Observable<IObserver>
+struct OpdsController::Impl final : Observable<IObserver>
 {
+	std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider;
+
 	QLocalSocket socket;
 	QTimer       timer;
 
-	Impl()
+	explicit Impl(std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider)
+		: platformUtilProvider { std::move(platformUtilProvider) }
 	{
 		QObject::connect(&socket, &QLocalSocket::connected, [&] {
 			PLOGD << "OPDS connected";
@@ -59,7 +60,8 @@ struct OpdsController::Impl : Observable<IObserver>
 	}
 };
 
-OpdsController::OpdsController()
+OpdsController::OpdsController(std::shared_ptr<const Platform::IPlatformUtilProvider> platformUtilProvider)
+	: m_impl(std::move(platformUtilProvider))
 {
 	PLOGV << "OpdsController created";
 	m_impl->socket.connectToServer(Constant::OPDS_SERVER_NAME);
@@ -117,15 +119,15 @@ void OpdsController::UnregisterObserver(IObserver* observer)
 
 bool OpdsController::InStartup() const
 {
-	return Platform::IsAppAddedToAutostart(STARTUP_KEY);
+	return m_impl->platformUtilProvider->IsAppAddedToAutostart(STARTUP_KEY);
 }
 
 void OpdsController::AddToStartup(const QString& cmdLine) const
 {
-	Platform::AddToAutostart(STARTUP_KEY, GetOpdsPath(), cmdLine);
+	m_impl->platformUtilProvider->AddToAutostart(STARTUP_KEY, GetOpdsPath(), cmdLine);
 }
 
 void OpdsController::RemoveFromStartup() const
 {
-	Platform::RemoveFromAutostart(STARTUP_KEY);
+	m_impl->platformUtilProvider->RemoveFromAutostart(STARTUP_KEY);
 }

@@ -235,7 +235,7 @@ protected:
 private:
 	bool ParseFeedId(const QString& value)
 	{
-		m_feedId = value;
+		m_feedId = std::move(value.split(':', Qt::SkipEmptyParts).back());
 		return true;
 	}
 

@@ -32,9 +32,13 @@ void SaveHeaderSectionWidth(const QHeaderView& header, ISettings& settings, cons
 
 void LoadHeaderSectionWidth(QHeaderView& header, const ISettings& settings, const QString& key)
 {
-	if (const auto var = settings.Get(key, QVariant {}); var.isValid())
-		for (const auto widths = var.toStringList(); auto&& [index, width] : std::views::zip(std::views::iota(0, header.count() - 1), widths))
-			header.resizeSection(index, width.toInt());
+	if (header.count() == 0)
+		return;
+
+	if (const auto var = settings.Get(key); var.isValid())
+		if (const auto widths = var.toStringList(); !widths.isEmpty())
+			for (auto&& [index, width] : std::views::zip(std::views::iota(0, header.count() - 1), widths))
+				header.resizeSection(index, width.toInt());
 }
 
 QMenu& FillTreeContextMenu(QTreeView& view, QMenu& menu)

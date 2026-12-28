@@ -2,14 +2,13 @@
 
 #include "OpdsDialog.h"
 
-#include <QClipboard>
 #include <QNetworkInterface>
 #include <QToolTip>
 
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
+#include "interface/ui/IClipboard.h"
 
-#include "platform/PlatformUtil.h"
 #include "util/hash.h"
 #include "utilgui/GeometryRestorable.h"
 
@@ -38,20 +37,28 @@ struct OpdsDialog::Impl final
 {
 	Ui::OpdsDialog                                      ui {};
 	QWidget&                                            self;
+	std::shared_ptr<const IUiFactory>                   uiFactory;
 	PropagateConstPtr<ISettings, std::shared_ptr>       settings;
 	PropagateConstPtr<IOpdsController, std::shared_ptr> opdsController;
 
-	Impl(QDialog& self, std::shared_ptr<ISettings> settings, std::shared_ptr<IOpdsController> opdsController)
+	Impl(
+		QDialog&                               self,
+		const Platform::IPlatformUtilProvider& platformUtilProvider,
+		std::shared_ptr<const IUiFactory>      uiFactory,
+		std::shared_ptr<ISettings>             settings,
+		std::shared_ptr<IOpdsController>       opdsController
+	)
 		: GeometryRestorable(*this, settings, CONTEXT)
 		, GeometryRestorableObserver(self)
 		, self { self }
+		, uiFactory { std::move(uiFactory) }
 		, settings { std::move(settings) }
 		, opdsController { std::move(opdsController) }
 	{
 		ui.setupUi(&self);
 		this->opdsController->RegisterObserver(this);
 
-		const auto addToStartupEnabled = Platform::GetPlatformType() == Platform::PlatformType::Windows;
+		const auto addToStartupEnabled = platformUtilProvider.GetPlatformType() == Platform::PlatformType::Windows;
 		ui.checkBoxAddToStartup->setVisible(addToStartupEnabled);
 		ui.labelAddToStartup->setVisible(addToStartupEnabled);
 
@@ -126,9 +133,9 @@ struct OpdsDialog::Impl final
 			setChecked(Constant::Settings::OPDS_OPDS_ENABLED, isChecked);
 		});
 
-		const auto actionSetup = [&self](QAction* action, QLineEdit* lineEdit) {
-			connect(action, &QAction::triggered, &self, [=] {
-				QApplication::clipboard()->setText(lineEdit->text());
+		const auto actionSetup = [this](QAction* action, QLineEdit* lineEdit) {
+			connect(action, &QAction::triggered, &this->self, [this, lineEdit] {
+				this->uiFactory->CreateClipboard()->SetText(lineEdit->text());
 				QToolTip::showText(QCursor::pos(), Tr(ADDRESS_COPIED));
 			});
 			lineEdit->addAction(action, QLineEdit::TrailingPosition);
@@ -220,9 +227,16 @@ private:
 	NON_COPY_MOVABLE(Impl)
 };
 
-OpdsDialog::OpdsDialog(const std::shared_ptr<IParentWidgetProvider>& parentWidgetProvider, std::shared_ptr<ISettings> settings, std::shared_ptr<IOpdsController> opdsController, QWidget* parent)
+OpdsDialog::OpdsDialog(
+	const std::shared_ptr<const IParentWidgetProvider>&           parentWidgetProvider,
+	const std::shared_ptr<const Platform::IPlatformUtilProvider>& platformUtilProvider,
+	std::shared_ptr<const IUiFactory>                             uiFactory,
+	std::shared_ptr<ISettings>                                    settings,
+	std::shared_ptr<IOpdsController>                              opdsController,
+	QWidget*                                                      parent
+)
 	: QDialog(parent ? parent : parentWidgetProvider->GetWidget())
-	, m_impl(*this, std::move(settings), std::move(opdsController))
+	, m_impl(*this, *platformUtilProvider, std::move(uiFactory), std::move(settings), std::move(opdsController))
 {
 }
 

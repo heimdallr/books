@@ -1,8 +1,12 @@
 #pragma once
 
+#include <QModelIndex>
+
 #include <gmock/gmock.h>
 
 #include "interface/logic/ITreeViewController.h"
+
+#include "mock/MockObservable.h"
 
 namespace HomeCompa::Flibrary::Test {
 
@@ -17,7 +21,9 @@ public: // ITreeViewController::IObserver
 	MOCK_METHOD(void, OnRestoreCurrentIdRequested, (), (override));
 };
 
-class MockTreeViewController : public ITreeViewController
+class MockTreeViewController
+    : virtual public ITreeViewController
+    , virtual public MockObservable<ITreeViewController, ITreeViewController::IObserver>
 {
 	using GetModeNamesResult = std::vector<std::pair<const char*, int>>;
 
@@ -39,8 +45,6 @@ public: // ITreeViewController
 	MOCK_METHOD(const QString&, GetNavigationId, (), (const, noexcept, override));
 	MOCK_METHOD(QAbstractItemModel*, GetModel, (), (const, noexcept, override));
 	MOCK_METHOD(QModelIndex, GetCurrentIndex, (), (const, noexcept, override));
-	MOCK_METHOD(void, RegisterObserver, (IObserver * observer), (override));
-	MOCK_METHOD(void, UnregisterObserver, (IObserver * observer), (override));
 };
 
 static_assert(!std::is_abstract_v<MockTreeViewControllerObserver>, "MockTreeViewControllerObserver is abstract!");

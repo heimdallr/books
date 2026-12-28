@@ -9,14 +9,14 @@
 #include "interface/logic/IUserDataController.h"
 
 #include "database/mock/MockDatabase.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockDatabaseProvider.h"
 #include "mock/ui/MockUiFactory.h"
 #include "unit-test-util/database.h"
+#include "unit-test-util/di.h"
 #include "util/xml/SaxParser.h"
 #include "util/xml/XmlAttributes.h"
 #include "util/xml/XmlWriter.h"
-
-#include "di.h"
 
 using namespace HomeCompa::DB::Test;
 using namespace HomeCompa::DB;
@@ -182,7 +182,8 @@ struct UserDataControllerTest : testing::Test
 	std::shared_ptr<MockDatabaseProvider> databaseProvider { std::make_shared<testing::StrictMock<MockDatabaseProvider>>() };
 	std::shared_ptr<MockUiFactory>        uiFactory { std::make_shared<testing::StrictMock<MockUiFactory>>() };
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
+	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
 		builder.registerInstance(databaseProvider).as<IDatabaseProvider>();
 		builder.registerInstance(uiFactory).as<IUiFactory>();
 	} };
@@ -229,7 +230,7 @@ struct UserDataControllerTest : testing::Test
 TEST_F(UserDataControllerTest, BackupCancelled)
 {
 	const auto userDataController = di.Resolve<IUserDataController>();
-	EXPECT_TRUE(!!userDataController);
+	ASSERT_TRUE(!!userDataController);
 
 	EXPECT_CALL(*uiFactory, GetSaveFileName).WillOnce(testing::Return(QString {}));
 
@@ -245,7 +246,7 @@ TEST_F(UserDataControllerTest, BackupCancelled)
 TEST_F(UserDataControllerTest, RestoreCancelled)
 {
 	const auto userDataController = di.Resolve<IUserDataController>();
-	EXPECT_TRUE(!!userDataController);
+	ASSERT_TRUE(!!userDataController);
 
 	EXPECT_CALL(*uiFactory, GetOpenFileName).WillOnce(testing::Return(QString {}));
 
@@ -261,7 +262,7 @@ TEST_F(UserDataControllerTest, RestoreCancelled)
 TEST_F(UserDataControllerTest, BackupWithBadFileName)
 {
 	const auto userDataController = di.Resolve<IUserDataController>();
-	EXPECT_TRUE(!!userDataController);
+	ASSERT_TRUE(!!userDataController);
 
 	EXPECT_CALL(*uiFactory, GetSaveFileName).WillOnce(testing::Return(QString { "fake/File\\Name" }));
 
@@ -277,7 +278,7 @@ TEST_F(UserDataControllerTest, BackupWithBadFileName)
 TEST_F(UserDataControllerTest, RestoreWithBadFileName)
 {
 	const auto userDataController = di.Resolve<IUserDataController>();
-	EXPECT_TRUE(!!userDataController);
+	ASSERT_TRUE(!!userDataController);
 
 	EXPECT_CALL(*uiFactory, GetOpenFileName).WillOnce(testing::Return(QString { "fake/File\\Name" }));
 
@@ -290,10 +291,101 @@ TEST_F(UserDataControllerTest, RestoreWithBadFileName)
 	EXPECT_TRUE(done);
 }
 
+TEST_F(UserDataControllerTest, RestoreWithBadXml)
+{
+	static constexpr const char* data[] {
+		"",
+		"<Fli",
+		"<FlibraryBackup/>",
+		R"(<?xml version="1.0" encoding="UTF-16"?><FlibraryBackup/>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion/></FlibraryBackup>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="not int value"/></FlibraryBackup>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="-1"/></FlibraryBackup>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="1005001000"/></FlibraryBackup>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="7"/></FlibraryBackup>)",
+	};
+	for (const char* raw : data)
+	{
+		const auto userDataController = di.Resolve<IUserDataController>();
+		ASSERT_TRUE(!!userDataController);
+
+		auto db = CreateDatabase<IDatabaseWritable>();
+		EXPECT_CALL(*databaseProvider, ExecuteWritable).WillOnce([&](auto&& task, int) {
+			auto callback = task.task(*db);
+			callback(0);
+			return 0;
+		});
+
+		QByteArray bytes(raw);
+		QBuffer    stream(&bytes);
+		stream.open(QIODevice::ReadOnly);
+		bool done = false;
+		userDataController->Restore(stream, IUserDataController::RestoreMode::FLibrary, [&](const bool ok, const QString& errorMessage) {
+			EXPECT_FALSE(ok);
+			EXPECT_FALSE(errorMessage.isEmpty());
+			done = true;
+		});
+		EXPECT_TRUE(done);
+	}
+}
+
+TEST_F(UserDataControllerTest, RestorerStub)
+{
+	static constexpr const char* data[] {
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="7"/><FlibraryUserData><FakeItems><Item/></FakeItems></FlibraryUserData></FlibraryBackup>)",
+		R"(<FlibraryBackup><FlibraryBackupVersion Value="7"/><FlibraryUserData><Filter><Item/></Filter></FlibraryUserData></FlibraryBackup>)",
+	};
+	for (const char* raw : data)
+	{
+		const auto userDataController = di.Resolve<IUserDataController>();
+		ASSERT_TRUE(!!userDataController);
+
+		auto db = CreateDatabase<IDatabaseWritable>();
+		EXPECT_CALL(*databaseProvider, ExecuteWritable).WillOnce([&](auto&& task, int) {
+			auto callback = task.task(*db);
+			callback(0);
+			return 0;
+		});
+
+		QByteArray bytes(raw);
+		QBuffer    stream(&bytes);
+		stream.open(QIODevice::ReadOnly);
+		bool done = false;
+		userDataController->Restore(stream, IUserDataController::RestoreMode::FLibrary, [&](const bool ok, const QString&) {
+			EXPECT_TRUE(ok);
+			done = true;
+		});
+		EXPECT_TRUE(done);
+	}
+}
+
+TEST_F(UserDataControllerTest, RestoreMHLFail)
+{
+	const auto userDataController = di.Resolve<IUserDataController>();
+	ASSERT_TRUE(!!userDataController);
+
+	auto db = CreateDatabase<IDatabaseWritable>();
+	EXPECT_CALL(*databaseProvider, ExecuteWritable).WillOnce([&](auto&& task, int) {
+		auto callback = task.task(*db);
+		callback(0);
+		return 0;
+	});
+
+	QByteArray bytes("12345");
+	QBuffer    stream(&bytes);
+	stream.open(QIODevice::ReadOnly);
+	bool done = false;
+	userDataController->Restore(stream, IUserDataController::RestoreMode::MyHomeLib, [&](const bool ok, const QString&) {
+		EXPECT_FALSE(ok);
+		done = true;
+	});
+	EXPECT_TRUE(done);
+}
+
 TEST_F(UserDataControllerTest, RestoreMHL)
 {
 	const auto userDataController = di.Resolve<IUserDataController>();
-	EXPECT_TRUE(!!userDataController);
+	ASSERT_TRUE(!!userDataController);
 
 	auto db = CreateDatabase<IDatabaseWritable>();
 	EXPECT_CALL(*databaseProvider, ExecuteWritable).WillOnce([&](auto&& task, int) {
@@ -305,7 +397,7 @@ TEST_F(UserDataControllerTest, RestoreMHL)
 	EXPECT_CALL(*uiFactory, GetOpenFileName).WillOnce(testing::Return(QString { ":/0001/user_data.mhlud2" }));
 
 	bool done = false;
-	userDataController->Restore([&](const bool ok, const QString& /*errorMessage*/) {
+	userDataController->Restore([&](const bool ok, const QString&) {
 		EXPECT_TRUE(ok);
 		done = true;
 	});
@@ -476,6 +568,14 @@ INSTANTIATE_TEST_SUITE_P(
 			.xml          = { "FlibraryBackup/FlibraryUserData/Groups/Group/Series~CreatedAt=1974-01-01 02:03:13;Title=SeriesTitle",
 			                  "FlibraryBackup/FlibraryUserData/Groups/Group~CreatedAt=1974-01-01 02:03:12;Title=My series group title" },
 			.checkRestore = { { "select Title from Groups_User", { { "My series group title" } } }, { "select count(42) from Groups_List_User l join Series s on s.SeriesID = l.ObjectID", { { "1" } } } },
+			.minVersion   = 7,
+		},
+		TestData {
+			.setQueries   = { "insert into Groups_User(Title, CreatedAt) values('My keywords group title', '1974-01-01 02:03:12')",
+			                  "insert into Groups_List_User(GroupID, ObjectID, CreatedAt) values(1, :keywordId, '1974-01-01 02:03:13')" },
+			.xml          = { "FlibraryBackup/FlibraryUserData/Groups/Group/Keyword~CreatedAt=1974-01-01 02:03:13;Title=Story",
+			                  "FlibraryBackup/FlibraryUserData/Groups/Group~CreatedAt=1974-01-01 02:03:12;Title=My keywords group title" },
+			.checkRestore = { { "select Title from Groups_User", { { "My keywords group title" } } }, { "select count(42) from Groups_List_User l join Keywords k on k.KeywordID = l.ObjectID", { { "1" } } } },
 			.minVersion   = 7,
 		},
 		TestData {

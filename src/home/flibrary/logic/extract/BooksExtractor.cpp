@@ -185,6 +185,7 @@ enum class WriteMode
 };
 
 std::filesystem::path Write(
+	const Util::IImageRestorer&            imageRestorer,
 	const ISettings&                       settings,
 	QIODevice&                             input,
 	const QString&                         folder,
@@ -211,7 +212,7 @@ std::filesystem::path Write(
 			throw std::ios_base::failure(std::format("Cannot remove existing file '{}'", dstFilePath));
 
 	[&] {
-		auto bytes = PrepareToExport(input, folder, book.file, settings, std::move(encoding), exportHelper.GetMetadataReplacement(book));
+		auto bytes = imageRestorer.PrepareToExport(input, folder, book.file, settings, std::move(encoding), exportHelper.GetMetadataReplacement(book));
 		switch (mode)
 		{
 			case WriteMode::AsIs:
@@ -234,6 +235,7 @@ std::filesystem::path Write(
 }
 
 std::filesystem::path Process(
+	const Util::IImageRestorer&            imageRestorer,
 	const ISettings&                       settings,
 	const std::filesystem::path&           archiveFolder,
 	const Util::ExtractedBook&             book,
@@ -253,10 +255,11 @@ std::filesystem::path Process(
 
 	const Zip  zip(folder);
 	const auto stream = zip.Read(book.file);
-	return Write(settings, stream->GetStream(), folder, book, progress, std::move(zipProgressCallback), std::move(encoding), exportHelper, mode);
+	return Write(imageRestorer, settings, stream->GetStream(), folder, book, progress, std::move(zipProgressCallback), std::move(encoding), exportHelper, mode);
 }
 
 bool Process(
+	const Util::IImageRestorer&         imageRestorer,
 	const ISettings&                    settings,
 	const std::filesystem::path&        archiveFolder,
 	const QString&                      dstFolder,
@@ -272,7 +275,7 @@ bool Process(
 	const auto needFile   = std::ranges::any_of(commands, [](const auto& command) {
 		return IScriptController::HasMacro(command.args, IScriptController::Macro::SourceFile);
 	});
-	const auto sourceFile = needFile ? Process(settings, archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::AsIs) : std::filesystem::path {};
+	const auto sourceFile = needFile ? Process(imageRestorer, settings, archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::AsIs) : std::filesystem::path {};
 
 	std::ranges::sort(commands, {}, [](const IScriptController::Command& command) {
 		return command.number;
@@ -291,8 +294,15 @@ bool Process(
 	return true;
 }
 
-using ProcessFunctor = std::function<
-	bool(const std::filesystem::path& archiveFolder, const QString& dstFolder, const Util::ExtractedBook& book, QString encoding, IProgressController::IProgressItem& progress, IExportHelper& exportHelper)>;
+using ProcessFunctor = std::function<bool(
+	const std::filesystem::path&        archiveFolder,
+	const QString&                      dstFolder,
+	const Util::ExtractedBook&          book,
+	QString                             encoding,
+	IProgressController::IProgressItem& progress,
+	IExportHelper&                      exportHelper,
+	const Util::IImageRestorer&         imageRestorer
+)>;
 
 } // namespace
 
@@ -305,6 +315,7 @@ class BooksExtractor::Impl final
 public:
 	Impl(
 		const BooksExtractor&                       self,
+		std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 		std::shared_ptr<const ISettings>            settings,
 		std::shared_ptr<ICollectionController>      collectionController,
 		std::shared_ptr<IProgressController>        progressController,
@@ -314,6 +325,7 @@ public:
 		std::shared_ptr<const IDatabaseProvider>    databaseProvider
 	)
 		: m_self { self }
+		, m_imageRestorer { std::move(imageRestorer) }
 		, m_settings { std::move(settings) }
 		, m_encoding { m_settings->Get(EXPORT_ENCODING_KEY, QString {}) }
 		, m_collectionController { std::move(collectionController) }
@@ -442,7 +454,7 @@ private:
 										  bool error = false;
 										  try
 										  {
-											  if (m_processFunctor(m_archiveFolder, m_dstFolder, book, m_encoding, *progressItem, *this))
+											  if (m_processFunctor(m_archiveFolder, m_dstFolder, book, m_encoding, *progressItem, *this, *m_imageRestorer))
 												  m_statisticsWriter.Enqueue(book.id);
 										  }
 										  catch (const std::exception& ex)
@@ -461,6 +473,7 @@ private:
 
 private:
 	const BooksExtractor&                                     m_self;
+	std::shared_ptr<const Util::IImageRestorer>               m_imageRestorer;
 	std::shared_ptr<const ISettings>                          m_settings;
 	const QString                                             m_encoding;
 	PropagateConstPtr<ICollectionController, std::shared_ptr> m_collectionController;
@@ -483,6 +496,7 @@ private:
 };
 
 BooksExtractor::BooksExtractor(
+	std::shared_ptr<const Util::IImageRestorer> imageRestorer,
 	std::shared_ptr<const ISettings>            settings,
 	std::shared_ptr<ICollectionController>      collectionController,
 	std::shared_ptr<IMainProgressController>    progressController,
@@ -491,7 +505,17 @@ BooksExtractor::BooksExtractor(
 	std::shared_ptr<const IBookExtractor>       bookExtractor,
 	std::shared_ptr<const IDatabaseProvider>    databaseProvider
 )
-	: m_impl(*this, std::move(settings), std::move(collectionController), std::move(progressController), logicFactory, std::move(scriptController), std::move(bookExtractor), std::move(databaseProvider))
+	: m_impl(
+		  *this,
+		  std::move(imageRestorer),
+		  std::move(settings),
+		  std::move(collectionController),
+		  std::move(progressController),
+		  logicFactory,
+		  std::move(scriptController),
+		  std::move(bookExtractor),
+		  std::move(databaseProvider)
+	  )
 {
 	Util::ObjectsConnector::registerEmitter(ObjectConnectorID::SET_BOOKS_COLUMN_VALUE, this, SIGNAL(SetUserRate(const SetForIdsArg&)));
 	PLOGV << "BooksExtractor created";
@@ -516,9 +540,10 @@ void BooksExtractor::ExtractAsArchives(QString folder, const QString& /*paramete
 			const Util::ExtractedBook&          book,
 			QString                             encoding,
 			IProgressController::IProgressItem& progress,
-			IExportHelper&                      exportHelper
+			IExportHelper&                      exportHelper,
+			const Util::IImageRestorer&         imageRestorer
 		) mutable {
-			return !Process(m_impl->GetSettings(), archiveFolder, book, progress, std::move(zipProgressCallback), std::move(encoding), exportHelper, WriteMode::Archive).empty();
+			return !Process(imageRestorer, m_impl->GetSettings(), archiveFolder, book, progress, std::move(zipProgressCallback), std::move(encoding), exportHelper, WriteMode::Archive).empty();
 		}
 	);
 }
@@ -536,9 +561,10 @@ void BooksExtractor::ExtractAsIs(QString folder, const QString& /*parameter*/, U
 			const Util::ExtractedBook&          book,
 			QString                             encoding,
 			IProgressController::IProgressItem& progress,
-			IExportHelper&                      exportHelper
+			IExportHelper&                      exportHelper,
+			const Util::IImageRestorer&         imageRestorer
 		) {
-			return !Process(m_impl->GetSettings(), archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::AsIs).empty();
+			return !Process(imageRestorer, m_impl->GetSettings(), archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::AsIs).empty();
 		}
 	);
 }
@@ -556,9 +582,10 @@ void BooksExtractor::ExtractUnpack(QString folder, const QString& /*parameter*/,
 			const Util::ExtractedBook&          book,
 			QString                             encoding,
 			IProgressController::IProgressItem& progress,
-			IExportHelper&                      exportHelper
+			IExportHelper&                      exportHelper,
+			const Util::IImageRestorer&         imageRestorer
 		) {
-			return !Process(m_impl->GetSettings(), archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::Unpack).empty();
+			return !Process(imageRestorer, m_impl->GetSettings(), archiveFolder, book, progress, {}, std::move(encoding), exportHelper, WriteMode::Unpack).empty();
 		}
 	);
 }
@@ -578,10 +605,11 @@ void BooksExtractor::ExtractAsScript(QString folder, const QString& parameter, U
 			const Util::ExtractedBook&          book,
 			QString                             encoding,
 			IProgressController::IProgressItem& progress,
-			IExportHelper&                      exportHelper
+			IExportHelper&                      exportHelper,
+			const Util::IImageRestorer&         imageRestorer
 		) {
 			const auto db = dbProvider->GetDatabase();
-			return Process(m_impl->GetSettings(), archiveFolder, dstFolder, *db, book, progress, std::move(encoding), exportHelper, *scriptController, commands);
+			return Process(imageRestorer, m_impl->GetSettings(), archiveFolder, dstFolder, *db, book, progress, std::move(encoding), exportHelper, *scriptController, commands);
 		}
 	);
 }

@@ -12,7 +12,7 @@
 
 namespace HomeCompa::Network {
 
-class Downloader;
+class IDownloader;
 
 }
 
@@ -35,7 +35,7 @@ protected:
 	};
 
 public:
-	BaseJokeRequester(std::shared_ptr<Network::Downloader> downloader, QString uri, Network::Headers headers = {});
+	BaseJokeRequester(std::shared_ptr<Network::IDownloader> downloader, QString uri, Network::Headers headers = {});
 	~BaseJokeRequester() override;
 
 private: // IJokeRequester

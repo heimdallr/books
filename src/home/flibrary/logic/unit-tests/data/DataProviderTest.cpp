@@ -7,6 +7,7 @@
 #include "interface/logic/IDataProvider.h"
 
 #include "logic/data/BooksTreeGenerator.h"
+#include "logic/di_logic.h"
 #include "mock/logic/MockAuthorAnnotationController.h"
 #include "mock/logic/MockCollectionProvider.h"
 #include "mock/logic/MockDataProvider.h"
@@ -15,9 +16,9 @@
 #include "mock/logic/MockFilterProvider.h"
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/database.h"
+#include "unit-test-util/di.h"
 
 #include "Constant.h"
-#include "di.h"
 #include "zip.h"
 
 namespace {
@@ -27,13 +28,13 @@ using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
 using namespace HomeCompa;
 
-#define DATA_PROVIDER_TEST_MOCK_ITEMS_X_MACRO             \
-DATA_PROVIDER_TEST_MOCK_ITEM(Settings)                    \
-DATA_PROVIDER_TEST_MOCK_ITEM(CollectionProvider)          \
-DATA_PROVIDER_TEST_MOCK_ITEM(DatabaseController)          \
-DATA_PROVIDER_TEST_MOCK_ITEM(DatabaseProvider)            \
-DATA_PROVIDER_TEST_MOCK_ITEM(FilterProvider)              \
-DATA_PROVIDER_TEST_MOCK_ITEM(AuthorAnnotationController)
+#define MOCK_ITEMS_X_MACRO(X)  \
+X(Settings)                    \
+X(CollectionProvider)          \
+X(DatabaseController)          \
+X(DatabaseProvider)            \
+X(FilterProvider)              \
+X(AuthorAnnotationController)
 
 struct DataProviderTest : testing::Test
 {
@@ -45,19 +46,22 @@ struct DataProviderTest : testing::Test
 	QString   genreCode;
 	QString   bookFileName, bookFolderTitle;
 
-#define DATA_PROVIDER_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	DATA_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef DATA_PROVIDER_TEST_MOCK_ITEM
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
-#define DATA_PROVIDER_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		DATA_PROVIDER_TEST_MOCK_ITEMS_X_MACRO
-#undef DATA_PROVIDER_TEST_MOCK_ITEM
+	DI di { [this](Hypodermic::ContainerBuilder& builder, auto& container) {
+		DiLogic(builder, container);
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	void SetUp() override
 	{
-		EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+		EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 
 		const auto query = database->CreateQuery(R"(
 select b.BookID, a.AuthorID, s.SeriesID, g.GenreCode, k.KeywordID, b.FileName||b.Ext, f.FolderTitle

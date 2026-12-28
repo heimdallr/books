@@ -298,6 +298,10 @@
         <translation>Updated:</translation>
     </message>
     <message>
+        <source>WebDownload</source>
+        <translation>Downloads</translation>
+    </message>
+    <message>
         <source>cover</source>
         <translation>Cover</translation>
     </message>
@@ -1306,6 +1310,10 @@ Restart now?</source>
     <message>
         <source>astrology</source>
         <translation>Astrology</translation>
+    </message>
+    <message>
+        <source>auto_biography</source>
+        <translation>Autobiographies</translation>
     </message>
     <message>
         <source>auto_business</source>
@@ -2805,6 +2813,10 @@ Try again?</source>
         <source>Set icon</source>
         <translation></translation>
     </message>
+    <message>
+        <source>To add &quot;%1&quot; to the toolbar, set the icon first</source>
+        <translation></translation>
+    </message>
 </context>
 <context>
     <name>HotkeyManager</name>
@@ -2817,11 +2829,11 @@ Try again?</source>
         <translation></translation>
     </message>
     <message>
-        <source>File %1 is empty</source>
+        <source>Image %1 probably corrupted</source>
         <translation></translation>
     </message>
     <message>
-        <source>Image %1 probably corrupted</source>
+        <source>Navigation context menu</source>
         <translation></translation>
     </message>
 </context>
@@ -5606,6 +5618,14 @@ Try again?</source>
         <translation></translation>
     </message>
     <message>
+        <source>All books by %1</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>All books in &quot;%1&quot;</source>
+        <translation></translation>
+    </message>
+    <message>
         <source>Authors found for the request &quot;%1&quot;: %2</source>
         <translation></translation>
     </message>
@@ -5639,6 +5659,10 @@ Try again?</source>
     </message>
     <message>
         <source>To end &gt;&gt; &gt;&gt;</source>
+        <translation></translation>
+    </message>
+    <message>
+        <source>Total number of books downloaded: %1</source>
         <translation></translation>
     </message>
 </context>

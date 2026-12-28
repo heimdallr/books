@@ -349,6 +349,7 @@ class MainWindow::Impl final
     : Util::GeometryRestorable
     , Util::GeometryRestorableObserver
     , ICollectionsObserver
+    , ILocaleController::IObserver
     , ILineOption::IObserver
     , IAlphabetPanel::IObserver
     , ITreeViewController::IObserver
@@ -374,7 +375,7 @@ public:
 		std::shared_ptr<IAnnotationController>          annotationController,
 		std::shared_ptr<AnnotationWidget>               annotationWidget,
 		std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-		std::shared_ptr<LocaleController>               localeController,
+		std::shared_ptr<ILocaleController>              localeController,
 		std::shared_ptr<ILogController>                 logController,
 		std::shared_ptr<QWidget>                        progressBar,
 		std::shared_ptr<QStyledItemDelegate>            logItemDelegate,
@@ -592,6 +593,12 @@ private: // ICollectionsObserver
 		m_collectionToRecreate = std::nullopt;
 	}
 
+private: // ILocaleController::IObserver
+	void OnLocalChanged() override
+	{
+		Reboot();
+	}
+
 private: // plog::IAppender
 	void write(const plog::Record& record) override
 	{
@@ -674,7 +681,9 @@ private: // ITreeViewController::IObserver
 		m_currentNavigationMode = static_cast<NavigationMode>(index);
 		m_ui.leftWidget->setVisible(!IsOneOf(m_currentNavigationMode, NavigationMode::AlreadyRead, NavigationMode::History, NavigationMode::AllBooks));
 
-		for (auto* action : m_ui.menuNavigation->actions())
+		for (auto* action : m_ui.menuNavigation->actions() | std::views::filter([this](const QAction* item) {
+								return !IsOneOf(item, m_ui.actionNavigationUndo, m_ui.actionNavigationRedo);
+							}))
 		{
 			const auto isCurrentMode = action->property(NAVIGATION_ACTION_ID_PROPERTY).value<NavigationMode>() == m_currentNavigationMode;
 			SignalBlocker(action)->setChecked(isCurrentMode);
@@ -754,7 +763,7 @@ private:
 		m_menuCustomizer->SetToolbarController(toolbarController);
 
 		const auto getProductName = [] {
-			return QString("%1 %2 %3").arg(PRODUCT_ID, PRODUCT_VERSION, Util::GetInstallerDescription().name);
+			return QString("%1 %2 %3").arg(PRODUCT_ID, PRODUCT_VERSION, Util::AbstractApplication::Create()->GetInstallerDescription().name);
 		};
 
 		m_self.setWindowTitle(getProductName());
@@ -771,7 +780,7 @@ private:
 		m_ui.booksWidget->layout()->addWidget(m_booksWidget.get());
 		m_ui.booksWidget->layout()->addWidget(m_progressBar.get());
 
-		if (m_localeController->Setup(*m_ui.menuLanguage); m_ui.menuLanguage->actions().size() < 2)
+		if (m_localeController->SetupLanguageMenu(*m_ui.menuLanguage); m_ui.menuLanguage->actions().size() < 2)
 			delete m_ui.menuLanguage;
 
 		m_ui.logView->setModel(m_logController->GetModel());
@@ -947,7 +956,8 @@ private:
 		const auto userDataOperation = [this](const auto& operation) {
 			auto controller = ILogicFactory::Lock(m_logicFactory)->CreateUserDataController();
 			std::invoke(operation, *controller, [&, controller](const bool ok, const QString& message) mutable {
-				ok ? m_uiFactory->ShowInfo(message) : m_uiFactory->ShowError(message);
+				if (!message.isEmpty())
+					ok ? m_uiFactory->ShowInfo(message) : m_uiFactory->ShowError(message);
 				controller.reset();
 			});
 		};
@@ -1039,7 +1049,15 @@ private:
 
 	void SetupActionsNavigation()
 	{
-		const auto createAction = [this](const NavigationMode navigationMode, const char* name) {
+		const auto visibleActions = m_navigationViewController->GetModeNames() | std::views::keys | std::views::transform([](const char* item) {
+										return QString { item };
+									})
+		                          | std::views::common | std::ranges::to<std::unordered_set>();
+
+		const auto createAction = [&](const NavigationMode navigationMode, const char* name) {
+			if (!visibleActions.contains(name))
+				return;
+
 			auto* action = m_ui.menuNavigation->addAction(QIcon(QString(":/icons/mode/%1.svg").arg(name).toLower()), Loc::Tr(Loc::NAVIGATION, name));
 			action->setObjectName(QString("%1_isActive").arg(name));
 			action->setCheckable(true);
@@ -1366,9 +1384,6 @@ private:
 
 		ConnectActionsSettingsSearch();
 
-		connect(m_localeController.get(), &LocaleController::LocaleChanged, &m_self, [&] {
-			Reboot();
-		});
 		connect(m_ui.actionFilters, &QAction::triggered, &m_self, [&] {
 			m_uiFactory->CreateFilterSettingsDialog()->exec();
 		});
@@ -1385,6 +1400,8 @@ private:
 		connect(m_ui.actionAllSettings, &QAction::triggered, &m_self, [&] {
 			m_uiFactory->CreateSettingsDialog()->exec();
 		});
+
+		m_localeController->RegisterObserver(this);
 	}
 
 	void ConnectActionsHelpView()
@@ -1395,12 +1412,16 @@ private:
 
 		auto helpFile = QString("%1/faq/%2/index.html").arg(m_collectionController->GetActiveCollection().GetAdditionalFolder(), Loc::GetLocale(*m_settings));
 		if (!QFile::exists(helpFile))
+		{
+			delete m_ui.actionViewHelp;
 			return;
+		}
 
-		m_ui.actionViewHelp->setEnabled(true);
-		m_ui.actionViewHelp->setVisible(true);
 		connect(m_ui.actionViewHelp, &QAction::triggered, &m_self, [&, helpFile = std::move(helpFile)] {
-			QDesktopServices::openUrl(QUrl::fromLocalFile(helpFile));
+			if (!QDesktopServices::openUrl(QUrl::fromLocalFile(helpFile)))
+			{
+				PLOGW << "Cannot open " << helpFile;
+			}
 		});
 	}
 
@@ -1766,7 +1787,7 @@ private:
 	void CheckForUpdates(const bool force) const
 	{
 		auto updateChecker = ILogicFactory::Lock(m_logicFactory)->CreateUpdateChecker();
-		updateChecker->CheckForUpdate(force, [updateChecker]() mutable {
+		updateChecker->CheckForUpdate(force, [updateChecker](const auto) mutable {
 			updateChecker.reset();
 		});
 	}
@@ -1965,7 +1986,7 @@ private:
 	PropagateConstPtr<IAnnotationController, std::shared_ptr>     m_annotationController;
 	PropagateConstPtr<AnnotationWidget, std::shared_ptr>          m_annotationWidget;
 	PropagateConstPtr<AuthorAnnotationWidget, std::shared_ptr>    m_authorAnnotationWidget;
-	PropagateConstPtr<LocaleController, std::shared_ptr>          m_localeController;
+	PropagateConstPtr<ILocaleController, std::shared_ptr>         m_localeController;
 	PropagateConstPtr<ILogController, std::shared_ptr>            m_logController;
 	PropagateConstPtr<QWidget, std::shared_ptr>                   m_progressBar;
 	PropagateConstPtr<QStyledItemDelegate, std::shared_ptr>       m_logItemDelegate;
@@ -2025,7 +2046,7 @@ MainWindow::MainWindow(
 	std::shared_ptr<IAnnotationController>          annotationController,
 	std::shared_ptr<AnnotationWidget>               annotationWidget,
 	std::shared_ptr<AuthorAnnotationWidget>         authorAnnotationWidget,
-	std::shared_ptr<LocaleController>               localeController,
+	std::shared_ptr<ILocaleController>              localeController,
 	std::shared_ptr<ILogController>                 logController,
 	std::shared_ptr<ProgressBar>                    progressBar,
 	std::shared_ptr<LogItemDelegate>                logItemDelegate,

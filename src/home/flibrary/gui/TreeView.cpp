@@ -6,7 +6,6 @@
 #include <stack>
 
 #include <QActionGroup>
-#include <QClipboard>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
@@ -30,6 +29,7 @@
 #include "interface/logic/IFilterProvider.h"
 #include "interface/logic/IModelSorter.h"
 #include "interface/logic/ITreeViewController.h"
+#include "interface/ui/IClipboard.h"
 #include "interface/ui/ITreeViewDelegate.h"
 
 #include "gutil/util.h"
@@ -47,10 +47,11 @@ using namespace Flibrary;
 
 namespace {
 
-constexpr auto CONTEXT              = "TreeView";
-constexpr auto BOOK_VIEW_MODE       = QT_TRANSLATE_NOOP("TreeView", "Books view mode");
-constexpr auto NAVIGATION_VIEW_MODE = QT_TRANSLATE_NOOP("TreeView", "Navigation section");
-constexpr auto BOOK_CONTEXT_MENU    = QT_TRANSLATE_NOOP("HotkeyManager", "Book context menu");
+constexpr auto CONTEXT                 = "TreeView";
+constexpr auto BOOK_VIEW_MODE          = QT_TRANSLATE_NOOP("TreeView", "Books view mode");
+constexpr auto NAVIGATION_VIEW_MODE    = QT_TRANSLATE_NOOP("TreeView", "Navigation section");
+constexpr auto BOOK_CONTEXT_MENU       = QT_TRANSLATE_NOOP("HotkeyManager", "Book context menu");
+constexpr auto NAVIGATION_CONTEXT_MENU = QT_TRANSLATE_NOOP("HotkeyManager", "Navigation context menu");
 
 constexpr auto VALUE_MODE_KEY                     = "ui/%1/ValueMode";
 constexpr auto COLUMN_WIDTH_LOCAL_KEY             = "%1/Width";
@@ -564,9 +565,7 @@ public:
 private: // ITreeViewController::IObserver
 	void OnModeChanged(const int index) override
 	{
-		if (!SetModeImpl(index))
-			if (auto* action = GetCurrentModeAction())
-				action->trigger();
+		SetModeImpl(index);
 	}
 
 	void OnModelChanged(QAbstractItemModel* model) override
@@ -649,7 +648,8 @@ private: // IFilterProvider::IObserver
 		}
 
 		OnCountChanged();
-		m_controller->SetCurrentId(ItemType::Navigation, m_currentId, true);
+		if (!m_currentId.isEmpty())
+			m_controller->SetCurrentId(ItemType::Navigation, m_currentId, true);
 	}
 
 	void OnFilterNavigationChanged(const NavigationMode navigationMode) override
@@ -703,7 +703,7 @@ private: // HeaderView::IObserver
 private: // IMenuCustomizer::IObserver
 	const char* GetRootKey() const noexcept override
 	{
-		return BOOK_CONTEXT_MENU;
+		return IsNavigation() ? NAVIGATION_CONTEXT_MENU : BOOK_CONTEXT_MENU;
 	}
 
 	QWidget* GetParentWidget() noexcept override
@@ -894,7 +894,7 @@ private:
 			if (selected.isEmpty() || selected.front().data(Role::Type).template value<ItemType>() != ItemType::Books)
 				return false;
 
-			if (const auto* mimeData = QGuiApplication::clipboard()->mimeData(); mimeData && mimeData->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE) && selected.size() == 1)
+			if (const auto* mimeData = m_uiFactory->CreateClipboard()->GetMimeData(); mimeData && mimeData->hasFormat(Constant::BOOK_HASH_MIME_DATA_TYPE) && selected.size() == 1)
 				return true;
 
 			return selected.size() == 2 && selected.back().data(Role::Type).template value<ItemType>() == ItemType::Books;
@@ -1159,7 +1159,7 @@ private:
 					return action == currentAction;
 				});
 				assert(it != actions.end());
-				(*it)->trigger();
+				SetModeImpl((*it)->property(MODE_PROPERTY_KEY_ID).toInt());
 			});
 		}
 		else
@@ -1187,26 +1187,8 @@ private:
 		action->setProperty(MODE_PROPERTY_KEY_NAME, QString { name });
 		m_ui.btnMode->addAction(action);
 
-		connect(action, &QAction::triggered, &m_self, [this, action] {
-			if (action == m_modeMenu->defaultAction())
-				return;
-
-			for (auto* a : m_modeMenu->actions())
-			{
-				a->setChecked(a == action);
-				a->setEnabled(a != action);
-			}
-
-			m_ui.btnMode->setIcon(action->icon());
-			m_ui.btnMode->setToolTip(action->text());
-			m_modeMenu->setDefaultAction(action);
-			auto newMode = action->property(MODE_PROPERTY_KEY_NAME).toString();
-			emit m_self.NavigationModeNameChanged(newMode);
-			m_recentMode = std::move(newMode);
-			m_controller->SetMode(m_recentMode);
-			m_ui.value->setFocus(Qt::FocusReason::OtherFocusReason);
-			if (!IsNavigation())
-				m_booksHeaderView->setFirstSectionMovable(m_recentMode == ListViewMode);
+		connect(action, &QAction::triggered, &m_self, [this, id] {
+			OnModeChanged(id);
 		});
 	}
 
@@ -1551,24 +1533,35 @@ private:
 		return action ? action->property(MODE_PROPERTY_KEY_NAME).toString() : QString {};
 	}
 
-	bool SetModeImpl(const int mode) const
+	bool SetModeImpl(const int mode)
 	{
-		const auto actions = m_modeMenu->actions();
-		const auto it      = std::ranges::find(actions, mode, [](const QAction* action) {
-			return action->property(MODE_PROPERTY_KEY_ID).toInt();
-		});
-		if (it == std::end(actions))
-			return false;
+		bool result = false;
+		for (auto* action : m_modeMenu->actions())
+		{
+			const auto id = action->property(MODE_PROPERTY_KEY_ID).toInt();
+			action->setChecked(id == mode);
+			action->setEnabled(id != mode);
+			if (id != mode || action == m_modeMenu->defaultAction())
+				continue;
 
-		auto& action = **it;
-		if (&action == m_modeMenu->defaultAction())
-			return true;
+			if (IsNavigation())
+				m_currentId.clear();
 
-		if (!action.isEnabled())
-			action.setEnabled(true);
-		action.trigger();
+			result = true;
+			m_ui.btnMode->setIcon(action->icon());
+			m_ui.btnMode->setToolTip(action->text());
+			m_modeMenu->setDefaultAction(action);
+			auto newMode = action->property(MODE_PROPERTY_KEY_NAME).toString();
+			emit m_self.NavigationModeNameChanged(newMode);
+			m_recentMode = std::move(newMode);
+			m_controller->SetMode(m_recentMode);
+			m_ui.value->setFocus(Qt::FocusReason::OtherFocusReason);
 
-		return true;
+			if (!IsNavigation())
+				m_booksHeaderView->setFirstSectionMovable(m_recentMode == ListViewMode);
+		}
+
+		return result;
 	}
 
 	void OnCountChanged() const

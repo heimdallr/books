@@ -4,6 +4,8 @@
 
 #include "interface/logic/IDataProvider.h"
 
+#include "mock/MockObservable.h"
+
 namespace HomeCompa::Flibrary::Test {
 
 class MockBookInfoProviderObserver : public IBookInfoProvider::IObserver
@@ -27,7 +29,9 @@ public: // INavigationInfoProvider
 	MOCK_METHOD(void, RequestNavigation, (bool force), (const, override));
 };
 
-class MockBookInfoProvider : public IBookInfoProvider
+class MockBookInfoProvider
+    : virtual public IBookInfoProvider
+    , virtual public MockObservable<IBookInfoProvider, IBookInfoProvider::IObserver>
 {
 public: // IDataProviderDetails::IDataProvider
 	MOCK_METHOD(void, RequestBooks, (bool force), (const, override));
@@ -39,8 +43,6 @@ public: // IBookInfoProvider
 	MOCK_METHOD(void, SetBooksViewMode, (ViewMode viewMode), (override));
 	MOCK_METHOD(BookInfo, GetBookInfo, (long long id), (const, override));
 	MOCK_METHOD(void, RequestRoot, (), (override));
-	MOCK_METHOD(void, RegisterObserver, (IObserver * observer), (override));
-	MOCK_METHOD(void, UnregisterObserver, (IObserver * observer), (override));
 };
 
 class MockAbstractDataProvider

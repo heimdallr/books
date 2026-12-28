@@ -52,6 +52,8 @@ jobs:
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}/.ci/Qt
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Bootstrap Ubuntu 22.04 container
         run: |
@@ -544,7 +546,6 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          brew install p7zip librsvg
           python -m pip install \
             "aqtinstall==${AQT_VERSION}" \
             "conan==${CONAN_VERSION}"
@@ -681,6 +682,8 @@ jobs:
     timeout-minutes: 240
     env:
       QT_ROOT: ${{ github.workspace }}/.ci/Qt
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     steps:
       - name: Bootstrap Ubuntu 22.04 container
         run: |
@@ -729,11 +732,12 @@ jobs:
             ninja-build \
             python3 \
             python3-pip \
-            xvfb \
-            gcovr
+            xvfb
+
           python3 -m pip install \
             "aqtinstall==${AQT_VERSION}" \
-            "conan==${CONAN_VERSION}"
+            "conan==${CONAN_VERSION}" \
+            "gcovr>=8.2"
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -828,15 +832,22 @@ jobs:
       - name: Generate coverage report
         run: |
           gcovr --root . \
+                -j $(nproc) \
                 --gcov-executable gcov-14 \
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
-                --exclude ".*/unit-tests/.*" \
+                --exclude ".*/unit-test.*" \
+                --exclude ".*/mock/.*" \
                 --exclude-unreachable-branches \
-                --gcov-ignore-parse-errors \
-                --xml-pretty --output coverage.xml
+                --exclude-throw-branches \
+                --exclude-lines-by-pattern '^\s*[\}\)]+;?\s*$' \
+                --exclude-lines-by-pattern '.*\bPLOG[A-Z_]*\s*<<.*' \
+                --exclude-lines-by-pattern '.*\bQ_.*' \
+                --exclude-lines-by-pattern '.*\bassert\(.*' \
+                --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+                --xml --output coverage.xml
 
       - name: Upload to Codecov
-        uses: codecov/codecov-action@v4
+        uses: codecov/codecov-action@v5
         with:
           files: ./coverage.xml

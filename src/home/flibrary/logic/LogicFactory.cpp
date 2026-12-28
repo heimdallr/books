@@ -1,5 +1,7 @@
 #include "LogicFactory.h"
 
+#include <QCoreApplication>
+#include <QProcess>
 #include <QTemporaryDir>
 
 #include "fnd/FindPair.h"
@@ -10,21 +12,24 @@
 #include "interface/constants/ModelRole.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/logic/IBookSearchController.h"
+#include "interface/logic/IBooksContextMenuProvider.h"
+#include "interface/logic/IBooksExtractor.h"
 #include "interface/logic/ICollectionCleaner.h"
+#include "interface/logic/IGroupController.h"
 #include "interface/logic/IOpdsController.h"
+#include "interface/logic/IScriptController.h"
 #include "interface/logic/IUpdateChecker.h"
 #include "interface/logic/IUserDataController.h"
 
 #include "Annotation/ArchiveParser.h"
-#include "ChangeNavigationController/GroupController.h"
 #include "Hypodermic/Hypodermic.h"
 #include "TreeViewController/TreeViewControllerBooks.h"
 #include "TreeViewController/TreeViewControllerNavigation.h"
-#include "extract/BooksExtractor.h"
 #include "extract/InpxGenerator.h"
 #include "genre/Genre.h"
-#include "shared/BooksContextMenuProvider.h"
+#include "network/rest/connection/ConnectionFactory.h"
 #include "shared/ZipProgressCallback.h"
+#include "util/bookhash/flihash.h"
 #include "util/translit.h"
 
 #include "log.h"
@@ -35,6 +40,28 @@ using namespace HomeCompa;
 using namespace Flibrary;
 
 namespace {
+
+class ReaderProcess final : QProcess
+{
+public:
+	ReaderProcess(const QString& process, const QString& fileName, std::shared_ptr<ILogicFactory::ITemporaryDir> temporaryDir, QObject* parent = nullptr)
+		: QProcess(parent)
+		, m_temporaryDir(std::move(temporaryDir))
+	{
+		start(process, { fileName });
+		m_isStarted = waitForStarted();
+		connect(this, qOverload<int, ExitStatus>(&QProcess::finished), this, &QObject::deleteLater);
+	}
+
+	bool IsStarted() const noexcept
+	{
+		return m_isStarted;
+	}
+
+private:
+	std::shared_ptr<ILogicFactory::ITemporaryDir> m_temporaryDir;
+	bool                                          m_isStarted { false };
+};
 
 class QTemporaryDirWrapper final : public ILogicFactory::ITemporaryDir
 {
@@ -303,9 +330,9 @@ std::unique_ptr<Util::IExecutor> LogicFactory::GetExecutor(Util::ExecutorInitial
 	return Util::ExecutorFactory::Create(Util::ExecutorImpl::Async, std::move(initializer));
 }
 
-std::shared_ptr<GroupController> LogicFactory::CreateGroupController() const
+std::shared_ptr<IGroupController> LogicFactory::CreateGroupController() const
 {
-	return m_impl->container.resolve<GroupController>();
+	return m_impl->container.resolve<IGroupController>();
 }
 
 std::shared_ptr<IBookSearchController> LogicFactory::CreateSearchController() const
@@ -313,9 +340,9 @@ std::shared_ptr<IBookSearchController> LogicFactory::CreateSearchController() co
 	return m_impl->container.resolve<IBookSearchController>();
 }
 
-std::shared_ptr<BooksContextMenuProvider> LogicFactory::CreateBooksContextMenuProvider() const
+std::shared_ptr<IBooksContextMenuProvider> LogicFactory::CreateBooksContextMenuProvider() const
 {
-	return m_impl->container.resolve<BooksContextMenuProvider>();
+	return m_impl->container.resolve<IBooksContextMenuProvider>();
 }
 
 std::shared_ptr<IUserDataController> LogicFactory::CreateUserDataController() const
@@ -323,9 +350,9 @@ std::shared_ptr<IUserDataController> LogicFactory::CreateUserDataController() co
 	return m_impl->container.resolve<IUserDataController>();
 }
 
-std::shared_ptr<BooksExtractor> LogicFactory::CreateBooksExtractor() const
+std::shared_ptr<IBooksExtractor> LogicFactory::CreateBooksExtractor() const
 {
-	return m_impl->container.resolve<BooksExtractor>();
+	return m_impl->container.resolve<IBooksExtractor>();
 }
 
 std::shared_ptr<IInpxGenerator> LogicFactory::CreateInpxGenerator() const
@@ -352,6 +379,11 @@ std::shared_ptr<IFillTemplateConverter> LogicFactory::CreateFillTemplateConverte
 {
 	const auto settings = m_impl->container.resolve<ISettings>();
 	return needStub ? FilledTemplateConverterNone::Create() : CreateFilledTemplateConverter(*settings);
+}
+
+std::shared_ptr<const Util::IBookHasher> LogicFactory::CreateBookHasher() const
+{
+	return m_impl->container.resolve<Util::IBookHasher>();
 }
 
 std::shared_ptr<ISettings> LogicFactory::CreateSettingsStub() const
@@ -385,6 +417,11 @@ std::shared_ptr<ILogicFactory::ITemporaryDir> LogicFactory::CreateTemporaryDir(c
 std::shared_ptr<ILogicFactory::ITemporaryDir> LogicFactory::CreateTemporaryDir(const QString& path) const
 {
 	return std::make_shared<QDirWrapper>(path);
+}
+
+std::unique_ptr<RestAPI::IConnection> LogicFactory::CreateRestAPIConnection(std::string address, RestAPI::IConnection::Headers headers) const
+{
+	return RestAPI::CreateQtConnection(std::move(address), std::move(headers));
 }
 
 Util::ExtractedBooks LogicFactory::GetExtractedBooks(QAbstractItemModel* model, const QModelIndex& index, const QList<QModelIndex>& indexList) const
@@ -461,4 +498,15 @@ std::shared_ptr<IProgressController> LogicFactory::GetProgressController() const
 	auto result = std::move(m_impl->progressController);
 	m_impl->progressControllerGuard.unlock();
 	return result;
+}
+
+bool LogicFactory::StartDetachedProcess(const QString& process, const QStringList& args) const
+{
+	return QProcess::startDetached(process, args);
+}
+
+bool LogicFactory::StartReader(const QString& process, const QString& fileName, std::shared_ptr<ITemporaryDir> temporaryDir, QObject* parent) const
+{
+	const auto* reader = new ReaderProcess(process, fileName, std::move(temporaryDir), parent);
+	return reader->IsStarted();
 }

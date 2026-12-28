@@ -106,10 +106,11 @@ class AlphabetPanel::Impl final
 	NON_COPY_MOVABLE(Impl)
 
 public:
-	Impl(QMainWindow& self, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
+	Impl(QMainWindow& self, std::shared_ptr<const ILocaleController> localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings)
 		: GeometryRestorable(*this, settings, "AlphabetPanel")
 		, GeometryRestorableObserver(self)
 		, m_self { self }
+		, m_localeController { std::move(localeController) }
 		, m_uiFactory { std::move(uiFactory) }
 		, m_settings { std::move(settings) }
 	{
@@ -277,6 +278,9 @@ private: // ILinkedControlGetter
 private:
 	void AddToolBar(QMainWindow& self, const QString& id, const QString& alphabet, const bool removable = false)
 	{
+		if (!m_localeController->IsLocaleEnabled(id))
+			return;
+
 		const auto  it             = m_languages.find(id);
 		const auto* lang           = it != m_languages.end() ? it->second : nullptr;
 		const auto  translatedLang = lang ? Loc::Tr(LANGUAGES_CONTEXT, lang) : id;
@@ -341,19 +345,22 @@ private:
 
 private:
 	QMainWindow&                                  m_self;
+	std::shared_ptr<const ILocaleController>      m_localeController;
 	std::shared_ptr<const IUiFactory>             m_uiFactory;
 	PropagateConstPtr<ISettings, std::shared_ptr> m_settings;
 	const QString                                 m_linkedControl { m_settings->Get(LINKED_CONTROL, QString {}) };
+
 	using ControlGetter = QLineEdit* (Impl::*)() const;
-	const ControlGetter                      m_controlGetter { m_linkedControl.isEmpty() ? &Impl::GetFocusedControl : &Impl::GetLinkedControl };
+	const ControlGetter m_controlGetter { m_linkedControl.isEmpty() ? &Impl::GetFocusedControl : &Impl::GetLinkedControl };
+
 	std::unordered_map<QString, const char*> m_languages { GetLanguagesMap() };
 	ToolBars                                 m_toolBars;
 	Ui::AlphabetPanel                        m_ui;
 };
 
-AlphabetPanel::AlphabetPanel(std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent)
+AlphabetPanel::AlphabetPanel(std::shared_ptr<const ILocaleController> localeController, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings, QWidget* parent)
 	: QMainWindow(parent)
-	, m_impl(*this, std::move(uiFactory), std::move(settings))
+	, m_impl(*this, std::move(localeController), std::move(uiFactory), std::move(settings))
 {
 }
 

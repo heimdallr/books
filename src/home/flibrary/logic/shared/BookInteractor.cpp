@@ -41,19 +41,12 @@ inline constexpr const char* NAVIGATION_ID_QUERY[] = {
 	"select FavoriteID from Favorites where ObjectID = ? limit 1",
 	nullptr,
 	nullptr,
-	"select 42",
-	"select 42",
-	"select 42",
+	"select ?",
+	"select ?",
+	"select ?",
 };
 
 static_assert(std::size(NAVIGATION_ID_QUERY) == static_cast<size_t>(NavigationMode::Last));
-
-#define INTERACT_ITEMS_X_MACRO     \
-	INTERACT_ITEM(Read)            \
-	INTERACT_ITEM(ExtractAsIs)     \
-	INTERACT_ITEM(ExtractAsZip)    \
-	INTERACT_ITEM(Script)          \
-	INTERACT_ITEM(NavigationLink)
 
 class IBookInteractorImpl // NOLINT(cppcoreguidelines-special-member-functions)
 {
@@ -69,7 +62,8 @@ public:
 #undef NAVIGATION_MODE_ITEM
 };
 
-constexpr std::pair<const char*, void (IBookInteractorImpl::*)(long long, const QStringList&, const QString&) const> INTERACT[] {
+using InteractorInvoker = void (IBookInteractorImpl::*)(long long, const QStringList&, const QString&) const;
+constexpr std::pair<const char*, InteractorInvoker> INTERACT[] {
 #define INTERACT_ITEM(NAME) { #NAME, &IBookInteractorImpl::NAME },
 	INTERACT_ITEMS_X_MACRO
 #undef INTERACT_ITEM
@@ -112,8 +106,7 @@ QString GetAuthorReduced(const auto& tuple)
 		middle = QString {};
 	}
 
-	if (last.isEmpty())
-		last = Loc::Tr(Loc::Ctx::ERROR_CTX, Loc::AUTHOR_NOT_SPECIFIED);
+	assert(!last.isEmpty());
 
 	auto name = last;
 
@@ -138,7 +131,7 @@ std::pair<QString, QString> MatchAlways(const QStringView, const DB::IQuery& que
 std::pair<QString, QString> MatchAuthor(const QStringView title, const DB::IQuery& query)
 {
 	auto author = query.Get<QString, const char*, const char*, const char*>();
-	if (auto name = GetAuthorFull(author); title.contains(name, Qt::CaseInsensitive) || title.contains(GetAuthorReduced(author), Qt::CaseInsensitive))
+	if (auto name = GetAuthorFull(author); !name.isEmpty() && (title.contains(name, Qt::CaseInsensitive) || title.contains(GetAuthorReduced(author), Qt::CaseInsensitive)))
 		return std::make_pair(std::move(std::get<0>(author)), std::move(name));
 	return {};
 }
@@ -159,24 +152,24 @@ std::pair<QString, QString> MatchGenre(const QStringView title, const DB::IQuery
 
 struct BookInteractor::Impl final : IBookInteractorImpl
 {
-	std::weak_ptr<const ILogicFactory>         logicFactory;
-	std::shared_ptr<const IUiFactory>          uiFactory;
-	std::shared_ptr<const ISettings>           settings;
-	std::shared_ptr<const IBookExtractor>      bookExtractor;
-	std::shared_ptr<const IReaderController>   readerController;
-	std::shared_ptr<const IDatabaseProvider>   databaseProvider;
-	std::shared_ptr<const ICollectionProvider> collectionProvider;
-	std::shared_ptr<IScriptControllerProvider> scriptControllerProvider;
+	std::weak_ptr<const ILogicFactory>               logicFactory;
+	std::shared_ptr<const IUiFactory>                uiFactory;
+	std::shared_ptr<const ISettings>                 settings;
+	std::shared_ptr<const IBookExtractor>            bookExtractor;
+	std::shared_ptr<const IReaderController>         readerController;
+	std::shared_ptr<const IDatabaseProvider>         databaseProvider;
+	std::shared_ptr<const ICollectionProvider>       collectionProvider;
+	std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider;
 
 	Impl(
-		const std::shared_ptr<const ILogicFactory>& logicFactory,
-		std::shared_ptr<const IUiFactory>           uiFactory,
-		std::shared_ptr<const ISettings>            settings,
-		std::shared_ptr<const IBookExtractor>       bookExtractor,
-		std::shared_ptr<const IReaderController>    readerController,
-		std::shared_ptr<const IDatabaseProvider>    databaseProvider,
-		std::shared_ptr<const ICollectionProvider>  collectionProvider,
-		std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
+		const std::shared_ptr<const ILogicFactory>&      logicFactory,
+		std::shared_ptr<const IUiFactory>                uiFactory,
+		std::shared_ptr<const ISettings>                 settings,
+		std::shared_ptr<const IBookExtractor>            bookExtractor,
+		std::shared_ptr<const IReaderController>         readerController,
+		std::shared_ptr<const IDatabaseProvider>         databaseProvider,
+		std::shared_ptr<const ICollectionProvider>       collectionProvider,
+		std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider
 	)
 		: logicFactory { logicFactory }
 		, uiFactory { std::move(uiFactory) }
@@ -193,7 +186,8 @@ struct BookInteractor::Impl final : IBookInteractorImpl
 	{
 		auto list = settings->Get(key, QString {}).split('.');
 		assert(!list.isEmpty());
-		const auto invoker = FindSecond(INTERACT, list.front().toStdString().data(), INTERACT[0].second, PszComparer {});
+		const auto modeName = list.front().toStdString();
+		const auto invoker  = FindSecond(INTERACT, modeName.data(), INTERACT[0].second, PszComparer {});
 		list.pop_front();
 		std::invoke(invoker, this, bookId, list, parameters);
 	}
@@ -206,12 +200,12 @@ private: // IBookInteractorImpl
 
 	void ExtractAsIs(const long long bookId, const QStringList&, const QString&) const override
 	{
-		ExtractImpl(&BooksExtractor::ExtractAsIs, bookId);
+		ExtractImpl(&IBooksExtractor::ExtractAsIs, bookId);
 	}
 
 	void ExtractAsZip(const long long bookId, const QStringList&, const QString&) const override
 	{
-		ExtractImpl(&BooksExtractor::ExtractAsArchives, bookId, { .ext = "zip" });
+		ExtractImpl(&IBooksExtractor::ExtractAsArchives, bookId, { .ext = "zip" });
 	}
 
 	void Script(const long long bookId, const QStringList& parameters, const QString&) const override
@@ -228,7 +222,7 @@ private: // IBookInteractorImpl
 			);
 		    it != scripts.end())
 			return ExtractImpl(
-				&BooksExtractor::ExtractAsScript,
+				&IBooksExtractor::ExtractAsScript,
 				bookId,
 				{
 					.parameter   = it->uid,
@@ -248,17 +242,19 @@ private: // IBookInteractorImpl
 		using Description = std::tuple<NavigationMode, const char*, Matcher>;
 
 		static constexpr Description defaultDescription = { NavigationMode::Unknown, "", nullptr };
-		static constexpr auto        authorQueryText    = "select a.AuthorID, a.LastName, a.FirstName, a.MiddleName from Authors a join Author_List l on l.AuthorID = a.AuthorID and l.BookID = ?";
+		static constexpr auto authorQueryText = "select a.AuthorID, a.LastName, a.FirstName, a.MiddleName from Authors a join Author_List l on l.AuthorID = a.AuthorID and l.BookID = ? order by l.OrdNum";
 
 		static constexpr std::pair<int, Description> descriptions[] {
-			{     BookItem::Column::Author,                                                                                                           { NavigationMode::Authors, authorQueryText, &MatchAuthor } },
-			{ BookItem::Column::AuthorFull,                                                                                                           { NavigationMode::Authors, authorQueryText, &MatchAuthor } },
-			{     BookItem::Column::Series,            { NavigationMode::Series, "select s.SeriesID, s.SeriesTitle from Series s join Series_List l on l.SeriesID = s.SeriesID and l.BookID = ?", &MatchAlways } },
-			{     BookItem::Column::Folder,               { NavigationMode::Archives, "select f.FolderID, f.FolderTitle from Folders f join Books b on b.FolderID = f.FolderID and b.BookID = ?", &MatchAlways } },
-			{       BookItem::Column::Lang,                                                                 { NavigationMode::Languages, "select b.Lang, b.Lang from Books b where b.BookID = ?", &MatchAlways } },
-			{       BookItem::Column::Year,                                                               { NavigationMode::PublishYear, "select b.Year, b.Year from Books b where b.BookID = ?", &MatchAlways } },
-			{ BookItem::Column::UpdateDate,                                                         { NavigationMode::Updates, "select b.UpdateID, b.UpdateDate from Books b where b.BookID = ?", &MatchAlways } },
-			{      BookItem::Column::Genre, { NavigationMode::Genres, "select g.GenreCode, g.FB2Code, g.GenreTitle from Genres g join Genre_List l on l.GenreCode = g.GenreCode and l.BookID = ?", &MatchGenre } },
+			{     BookItem::Column::Author,                                                   { NavigationMode::Authors, authorQueryText, &MatchAuthor }                                           },
+			{ BookItem::Column::AuthorFull,                                                                                              { NavigationMode::Authors, authorQueryText, &MatchAuthor } },
+			{     BookItem::Column::Series,
+			 { NavigationMode::Series, "select s.SeriesID, s.SeriesTitle from Series s join Series_List l on l.SeriesID = s.SeriesID and l.BookID = ? order by l.OrdNum", &MatchAlways }           },
+			{     BookItem::Column::Folder,  { NavigationMode::Archives, "select f.FolderID, f.FolderTitle from Folders f join Books b on b.FolderID = f.FolderID and b.BookID = ?", &MatchAlways } },
+			{       BookItem::Column::Lang,                                                    { NavigationMode::Languages, "select b.Lang, b.Lang from Books b where b.BookID = ?", &MatchAlways } },
+			{       BookItem::Column::Year,                                                  { NavigationMode::PublishYear, "select b.Year, b.Year from Books b where b.BookID = ?", &MatchAlways } },
+			{ BookItem::Column::UpdateDate,                                            { NavigationMode::Updates, "select b.UpdateID, b.UpdateDate from Books b where b.BookID = ?", &MatchAlways } },
+			{      BookItem::Column::Genre,
+			 { NavigationMode::Genres, "select g.GenreCode, g.FB2Code, g.GenreTitle from Genres g join Genre_List l on l.GenreCode = g.GenreCode and l.BookID = ? order by l.OrdNum", &MatchGenre } },
 		};
 
 		if (parameters.isEmpty())
@@ -284,10 +280,10 @@ private: // IBookInteractorImpl
 				return assert(false && "unexpected logic"), Read(bookId, {}, {});
 
 			if (match.size() == 1)
-				return ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match.front().first);
+				return ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match.front().first, bookId);
 
 			uiFactory->ExecMenu(match | std::views::values | std::ranges::to<QStringList>(), [&](const int n) {
-				ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match[static_cast<size_t>(n)].first);
+				ILogicFactory::Lock(logicFactory)->FindBook(std::get<0>(description), match[static_cast<size_t>(n)].first, bookId);
 			});
 		};
 
@@ -352,14 +348,14 @@ private:
 };
 
 BookInteractor::BookInteractor(
-	const std::shared_ptr<const ILogicFactory>& logicFactory,
-	std::shared_ptr<const IUiFactory>           uiFactory,
-	std::shared_ptr<const ISettings>            settings,
-	std::shared_ptr<const IBookExtractor>       bookExtractor,
-	std::shared_ptr<const IReaderController>    readerController,
-	std::shared_ptr<const IDatabaseProvider>    databaseProvider,
-	std::shared_ptr<const ICollectionProvider>  collectionProvider,
-	std::shared_ptr<IScriptControllerProvider>  scriptControllerProvider
+	const std::shared_ptr<const ILogicFactory>&      logicFactory,
+	std::shared_ptr<const IUiFactory>                uiFactory,
+	std::shared_ptr<const ISettings>                 settings,
+	std::shared_ptr<const IBookExtractor>            bookExtractor,
+	std::shared_ptr<const IReaderController>         readerController,
+	std::shared_ptr<const IDatabaseProvider>         databaseProvider,
+	std::shared_ptr<const ICollectionProvider>       collectionProvider,
+	std::shared_ptr<const IScriptControllerProvider> scriptControllerProvider
 )
 	: m_impl { logicFactory,
 	           std::move(uiFactory),

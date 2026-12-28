@@ -31,6 +31,7 @@
 #include "util/Fb2InpxParser.h"
 #include "util/GenresLocalization.h"
 #include "util/IExecutor.h"
+#include "util/executor/ThreadPool.h"
 #include "util/executor/factory.h"
 #include "util/language.h"
 #include "util/timer.h"
@@ -151,12 +152,46 @@ class AnnotationsParser final : public SaxParser
 	static constexpr auto P      = u"p";
 
 public:
+	using Queue = std::queue<std::vector<std::pair<long long, QString>>>;
+
 public:
-	AnnotationsParser(QIODevice& stream, DB::ICommand& command, const std::unordered_map<QString, long long>& books)
-		: SaxParser(stream)
-		, m_command { command }
-		, m_books { books }
+	class StreamProvider
 	{
+	public:
+		explicit StreamProvider(QByteArray bytes)
+			: m_bytes { std::move(bytes) }
+		{
+			m_stream.open(QIODevice::ReadOnly);
+		}
+
+		QIODevice& GetStram() noexcept
+		{
+			return m_stream;
+		}
+
+	private:
+		QByteArray m_bytes;
+		QBuffer    m_stream { &m_bytes };
+	};
+
+public:
+	AnnotationsParser(std::unique_ptr<StreamProvider> streamProvider, const std::unordered_map<QString, long long>& books, Queue& queue, std::mutex& queueGuard, std::condition_variable_any& cv)
+		: SaxParser(streamProvider->GetStram())
+		, m_streamProvider { std::move(streamProvider) }
+		, m_books { books }
+		, m_queue { queue }
+		, m_queueGuard { queueGuard }
+		, m_cv { cv }
+	{
+	}
+
+	~AnnotationsParser() override
+	{
+		{
+			std::unique_lock lock(m_queueGuard);
+			m_queue.emplace(std::move(m_data));
+		}
+		m_cv.notify_one();
 	}
 
 private: // SaxParser
@@ -191,7 +226,7 @@ private: // SaxParser
 		if (it == m_books.end())
 			return true;
 
-		m_command.Execute(it->second, m_annotation);
+		m_data.emplace_back(it->second, m_annotation);
 
 		m_annotation.clear();
 
@@ -206,8 +241,12 @@ private: // SaxParser
 	}
 
 private:
-	DB::ICommand&                                 m_command;
+	std::unique_ptr<StreamProvider>               m_streamProvider;
+	std::vector<std::pair<long long, QString>>    m_data;
 	const std::unordered_map<QString, long long>& m_books;
+	Queue&                                        m_queue;
+	std::mutex&                                   m_queueGuard;
+	std::condition_variable_any&                  m_cv;
 
 	QString m_folder;
 	QString m_file;
@@ -1016,10 +1055,19 @@ std::pair<Genres, Dictionary> ReadGenres(DB::IDatabase& db, const QString& genre
 	assert(n == std::size(genres));
 
 	auto [iniGenres, iniIndex] = LoadGenres(genresFileName);
-	for (const auto& genre : iniGenres)
+	for (auto& genre : iniGenres)
 	{
 		if (index.contains(genre.code))
 			continue;
+
+		if (const auto parentIndex = index.find(genre.parentCode))
+		{
+			if (const auto it = children.find(genres[*parentIndex].dbCode); it != children.end())
+			{
+				genre.dbCode = QString("%1.%2").arg(it->first).arg(it->second.size() + 1, 3, 10, QChar { '0' });
+				it->second.emplace_back(std::size(genres));
+			}
+		}
 
 		index.emplace(genre.code, std::size(genres));
 		genres.push_back(genre);
@@ -1116,6 +1164,8 @@ public:
 
 	~Impl() override
 	{
+		m_stopRequested = true;
+		m_executor.reset();
 		LogErrors();
 	}
 
@@ -1127,7 +1177,7 @@ public:
 			return processed;
 		};
 		(*m_executor)(
-			{ "Create collection", [&, process](auto&) {
+			{ "Create collection", [&, process, alive = std::weak_ptr { m_aliveToken }](auto&) mutable {
 				 const auto ok = TRY("create collection", process);
 
 				 const auto genres = ok ? static_cast<size_t>(std::ranges::count_if(
@@ -1137,9 +1187,13 @@ public:
 											  }
 										  )) - 1
 				                        : 0;
-				 return [this, genres, hasError = !ok](size_t) {
+				 return [this, alive = std::move(alive), genres, hasError = !ok](size_t) {
+					 if (alive.expired())
+						 return;
+
 					 if (m_badFolders.size() > 5)
 						 m_badFolders = QStringList(m_badFolders.begin(), std::next(m_badFolders.begin(), 5));
+
 					 m_callback(
 						 UpdateResult { m_data.bookFolders.size(), m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, false, hasError, std::move(m_badFolders) }
 					 );
@@ -1153,7 +1207,7 @@ public:
 		auto parse = [this, archiveParser]() {
 			return UpdateDatabaseImpl(archiveParser);
 		};
-		(*m_executor)({ "Update collection", [&, parse](auto&) {
+		(*m_executor)({ "Update collection", [&, parse, alive = std::weak_ptr { m_aliveToken }](auto&) mutable {
 						   auto       foldersCount = TRY("update collection", parse);
 						   const auto genres       = static_cast<size_t>(std::ranges::count_if(
 														 m_data.genres,
@@ -1162,7 +1216,10 @@ public:
 														 }
 													 ))
 			                                       - 1;
-						   return [this, foldersCount, genres](size_t) {
+						   return [this, alive = std::move(alive), foldersCount, genres](size_t) {
+							   if (alive.expired())
+								   return;
+
 							   m_callback(UpdateResult { foldersCount, m_data.authors.size(), m_data.series.size(), m_data.books.size(), m_data.keywords.size(), genres, m_oldDataUpdateFound });
 						   };
 					   } });
@@ -1178,6 +1235,12 @@ private: // IPool
 			QString folder;
 			{
 				std::unique_lock lock(m_foldersToParseGuard);
+				if (m_stopRequested)
+				{
+					m_foldersToParse = {};
+					m_foldersToParseCondition.notify_one();
+				}
+
 				if (m_foldersToParse.empty())
 					break;
 
@@ -1301,13 +1364,22 @@ private:
 		const auto& dbFileName       = m_ini(DB_PATH);
 		const auto  connectionString = std::format(R"(path="{}")", dbFileName);
 
+		static constexpr const char* pragmas[] {
+			"PRAGMA page_size = 8192;",    "PRAGMA synchronous = OFF;",        "PRAGMA journal_mode = OFF;", "PRAGMA cache_size = -500000;",
+			"PRAGMA temp_store = MEMORY;", "PRAGMA locking_mode = EXCLUSIVE;", "PRAGMA auto_vacuum = NONE;",
+		};
+
 		m_db = DB::Factory::Create<DB::IDatabaseWritable>(DB::IFactory::Impl::Sqlite, connectionString);
-		m_db->CreateQuery("PRAGMA synchronous = OFF;")->Execute();
+		for (const char* pragma : pragmas)
+			m_db->CreateQuery(pragma)->Execute();
 
 		ExecuteScript(*m_db, "create database", m_ini(DB_CREATE_SCRIPT, DEFAULT_DB_CREATE_SCRIPT));
 		WriteDatabaseVersion(*m_db, m_ini(SET_DATABASE_VERSION_STATEMENT));
 
 		Parse();
+		if (m_stopRequested)
+			return;
+
 		if (const auto failsCount =
 		        TRY("store",
 		            [&] {
@@ -1317,6 +1389,15 @@ private:
 		{
 			PLOGE << "Something went wrong";
 		}
+		if (m_stopRequested)
+			return;
+
+		TRY("CollectAnnotations", [this] {
+			CollectAnnotations();
+			return 0;
+		});
+		if (m_stopRequested)
+			return;
 
 		TRY("update database", [&] {
 			return ExecuteScript(*m_db, "update database", m_ini(DB_UPDATE_SCRIPT, DEFAULT_DB_UPDATE_SCRIPT));
@@ -1324,11 +1405,6 @@ private:
 
 		TRY("CollectCompilations", [this] {
 			CollectCompilations();
-			return 0;
-		});
-
-		TRY("CollectAnnotations", [this] {
-			CollectAnnotations();
 			return 0;
 		});
 
@@ -1531,6 +1607,8 @@ private:
 		SetUnknownGenreId();
 
 		size_t result = std::invoke(archiveParser, this);
+		if (m_stopRequested)
+			return result;
 
 		m_data.reviews.clear();
 		TRY("CollectReviews", [this] {
@@ -1584,6 +1662,9 @@ private:
 
 		for (const auto& inpxPath : GetInpxFilesInFolder(m_ini))
 		{
+			if (m_stopRequested)
+				return;
+
 			PLOGI << QString("parsing %1 started").arg(inpxPath);
 			const auto inpxContent      = ExtractInpxFileNames(inpxPath);
 			const auto [zip, zipStream] = CreateInpxArchive(inpxPath);
@@ -1798,16 +1879,56 @@ where b.FileName = ? and b.Ext = ?)");
 						   })
 		                 | std::ranges::to<std::unordered_map>();
 
+		AnnotationsParser::Queue    queue;
+		std::mutex                  queueGuard;
+		std::condition_variable_any cv;
+		size_t                      counter { 0 };
+
 		{
 			Timer t("collect annotations");
+
+			std::jthread inserter([&](std::stop_token stop) {
+				while (true)
+				{
+					AnnotationsParser::Queue::value_type item;
+					{
+						std::unique_lock lock(queueGuard);
+						cv.wait(lock, stop, [&]() {
+							return !queue.empty();
+						});
+
+						if (queue.empty())
+							break;
+
+						item = std::move(queue.front());
+						queue.pop();
+					}
+
+					for (const auto& [id, text] : item)
+						command->Execute(id, text);
+					counter += item.size();
+				}
+			});
+
+			ThreadPool<> threadPool({ .threadCount = std::max(std::thread::hardware_concurrency(), 4u) - 2, .maxQueueSize = std::thread::hardware_concurrency() * 2 });
+
 			for (const auto& file : zip->GetFileNameList() | std::views::filter([this](const QString& item) {
 										return m_data.bookFolders.contains(item);
 									}))
 			{
-				const auto        stream = zip->Read(file);
-				AnnotationsParser parser(stream->GetStream(), *command, books);
-				parser.Parse();
+				if (m_stopRequested)
+					break;
+
+				const auto stream         = zip->Read(file);
+				auto       streamProvider = std::make_unique<AnnotationsParser::StreamProvider>(stream->GetStream().readAll());
+				auto       parser         = std::make_shared<AnnotationsParser>(std::move(streamProvider), books, queue, queueGuard, cv);
+				threadPool.enqueue([parser = std::move(parser)](auto&, const auto&) {
+					parser->Parse();
+				});
 			}
+
+			threadPool.wait();
+			PLOGI << counter << " annotation rows inserted";
 		}
 
 		{
@@ -1826,6 +1947,9 @@ where b.FileName = ? and b.Ext = ?)");
 
 		for (auto& [folder, files] : m_foldersContent)
 		{
+			if (m_stopRequested)
+				return;
+
 			if (IsOneOf(folder, REVIEWS_FOLDER, AUTHORS_FOLDER))
 				continue;
 
@@ -1967,7 +2091,7 @@ where b.FileName = ? and b.Ext = ?)");
 
 		QCryptographicHash hash(QCryptographicHash::Md5);
 		size_t             n = 0;
-		for (auto byteArray = stream.readLine(); !byteArray.isEmpty(); byteArray = stream.readLine(), ++n)
+		for (auto byteArray = stream.readLine(); !byteArray.isEmpty() && !m_stopRequested; byteArray = stream.readLine(), ++n)
 		{
 			ProcessInpxString(rootFolder, folder, byteArray);
 			hash.addData(byteArray);
@@ -2252,6 +2376,7 @@ private:
 	const Callback                         m_callback;
 	std::shared_ptr<DB::IDatabaseWritable> m_db;
 	std::unique_ptr<IExecutor>             m_executor;
+	std::atomic_bool                       m_stopRequested { false };
 
 	std::list<QString>                                                                                                       m_rawData;
 	Data                                                                                                                     m_data;
@@ -2275,6 +2400,12 @@ private:
 
 	std::vector<std::unique_ptr<Thread>> m_threads;
 	Util::GenreFixerInitializer          m_genreFixerInitializer;
+
+	struct AliveToken
+	{
+	};
+
+	std::shared_ptr<AliveToken> m_aliveToken { std::make_shared<AliveToken>() };
 };
 
 Parser::Parser()  = default;

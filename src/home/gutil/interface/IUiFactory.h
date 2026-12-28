@@ -1,11 +1,5 @@
 #pragma once
 
-#include <QtWidgets/QColorDialog>
-#include <QtWidgets/QFileDialog>
-#include <QtWidgets/QFontDialog>
-#include <QtWidgets/QLineEdit>
-#include <QtWidgets/QMessageBox>
-
 #include "IDialog.h"
 
 class QDialog;
@@ -56,6 +50,8 @@ public:
 		DialogInitializer initializer { .text = text, .buttons = buttons, .defaultButton = defaultButton, .checkboxText = {} };
 		return ShowWarning(initializer);
 	}
+
+	virtual Qt::KeyboardModifiers GetKeyboardModifiers() const = 0;
 };
 
 } // namespace HomeCompa::Util

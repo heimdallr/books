@@ -1246,9 +1246,6 @@
    </property>
   </action>
   <action name="actionViewHelp">
-   <property name="enabled">
-    <bool>false</bool>
-   </property>
    <property name="icon">
     <iconset theme="QIcon::ThemeIcon::HelpFaq"/>
    </property>
@@ -1257,9 +1254,6 @@
    </property>
    <property name="shortcut">
     <string notr="true">F1</string>
-   </property>
-   <property name="visible">
-    <bool>false</bool>
    </property>
    <property name="menuRole">
     <enum>QAction::MenuRole::NoRole</enum>
@@ -1384,6 +1378,9 @@
    </property>
   </action>
   <action name="actionNavigationUndo">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="icon">
     <iconset resource="../icons/light/resources/light.qrc">
      <normaloff>:/icons/undo.svg</normaloff>:/icons/undo.svg</iconset>
@@ -1396,6 +1393,9 @@
    </property>
   </action>
   <action name="actionNavigationRedo">
+   <property name="enabled">
+    <bool>false</bool>
+   </property>
    <property name="icon">
     <iconset resource="../icons/light/resources/light.qrc">
      <normaloff>:/icons/redo.svg</normaloff>:/icons/redo.svg</iconset>

@@ -17,9 +17,6 @@ public:
 	explicit ZipProgressCallback(const std::shared_ptr<const ILogicFactory>& logicFactory);
 	~ZipProgressCallback() override;
 
-public:
-	void Stop();
-
 private: // ProgressCallback
 	void OnStartWithTotal(int64_t totalBytes) override;
 	void OnIncrement(int64_t bytes) override;

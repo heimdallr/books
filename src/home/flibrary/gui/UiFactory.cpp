@@ -30,6 +30,7 @@
 #include "interface/logic/IMenuCustomizer.h"
 #include "interface/logic/IScriptController.h"
 #include "interface/logic/ITreeViewController.h"
+#include "interface/ui/IClipboard.h"
 #include "interface/ui/dialogs/IComboBoxTextDialog.h"
 
 #include "Hypodermic/Hypodermic.h"
@@ -724,6 +725,11 @@ std::shared_ptr<QMainWindow> UiFactory::CreateQueryWindow() const
 	return m_impl->container.resolve<QueryWindow>();
 }
 
+std::shared_ptr<IClipboard> UiFactory::CreateClipboard() const
+{
+	return m_impl->container.resolve<IClipboard>();
+}
+
 QWidget* UiFactory::CreateFastFilterWidget(const QAbstractItemModel& model, const int column, std::function<void(bool, QVariantList)> callback) const
 {
 	auto&      container            = m_impl->container;
@@ -845,7 +851,7 @@ void UiFactory::ShowAbout() const
 			if (link != COPY_VERSION_LINK)
 				return (void)QDesktopServices::openUrl(link);
 
-			QGuiApplication::clipboard()->setText(QString("%1 (%2)").arg(GetApplicationVersion(), GIT_HASH));
+			CreateClipboard()->SetText(QString("%1 (%2)").arg(GetApplicationVersion(), GIT_HASH));
 			QToolTip::showText(QCursor::pos(), Tr(VERSION_COPIED));
 		});
 	}
@@ -906,6 +912,11 @@ std::shared_ptr<QFont> UiFactory::GetFont(const QString& title, const QFont& fon
 std::optional<QColor> UiFactory::GetColor(const QString& title, const QColor& color, const QColorDialog::ColorDialogOptions& options) const
 {
 	return m_impl->container.resolve<Util::IUiFactory>()->GetColor(title, color, options);
+}
+
+Qt::KeyboardModifiers UiFactory::GetKeyboardModifiers() const
+{
+	return m_impl->container.resolve<Util::IUiFactory>()->GetKeyboardModifiers();
 }
 
 QStringList UiFactory::GetOpenFileNames(const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options) const

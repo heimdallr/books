@@ -15,19 +15,19 @@
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
 #include "interface/logic/IBookSearchController.h"
+#include "interface/logic/IBooksContextMenuProvider.h"
 #include "interface/logic/IDatabaseProvider.h"
 
-#include "ChangeNavigationController/GroupController.h"
 #include "data/DataItem.h"
 #include "data/DataProvider.h"
 #include "data/ModelProvider.h"
 #include "database/DatabaseUtil.h"
-#include "shared/BooksContextMenuProvider.h"
 #include "shared/MenuItems.h"
 #include "util/ColorUtil.h"
 #include "util/FunctorExecutionForwarder.h"
 #include "util/SortString.h"
 
+#include "Constant.h"
 #include "log.h"
 
 using namespace HomeCompa;
@@ -53,6 +53,8 @@ constexpr auto REMOVE_FROM_FAVORITES = QT_TRANSLATE_NOOP("Navigation", "Remove f
 
 constexpr auto REMOVED_ITEMS_BACKGROUND_COLOR = "Preferences/Removed/Background/color";
 constexpr auto REMOVED_ITEMS_FOREGROUND_COLOR = "Preferences/Removed/Font/color";
+
+TR_DEF
 
 using ModelCreator = std::shared_ptr<QAbstractItemModel> (IModelProvider::*)(IDataItem::Ptr) const;
 using Callback     = std::function<void()>;
@@ -120,7 +122,7 @@ void AddFavoritesMenuItem(DB::IDatabase& db, const QString& id, const IDataItem:
 		return query->Get<int>(0) ? std::make_pair(REMOVE_FROM_FAVORITES, MenuAction::RemoveFromFavorites) : std::make_pair(ADD_TO_FAVORITES, MenuAction::AddToFavorites);
 	}();
 
-	AddMenuItem(dst, title, title, action)->SetData(QString::number(mode), MenuItem::Column::Parameter);
+	AddMenuItem(dst, title, Tr(title), action)->SetData(QString::number(mode), MenuItem::Column::Parameter);
 }
 
 class ITableSubscriptionHandler // NOLINT(cppcoreguidelines-special-member-functions)
@@ -173,10 +175,10 @@ struct ModeDescriptor;
 class INavigationFilter // NOLINT(cppcoreguidelines-special-member-functions)
 {
 public:
-	virtual ~INavigationFilter()                             = default;
-	virtual bool Stub(const ModeDescriptor&) const           = 0;
-	virtual bool IsRecordExists(const ModeDescriptor&) const = 0;
-	virtual bool IsFolderExists(const ModeDescriptor&) const = 0;
+	virtual ~INavigationFilter()                               = default;
+	virtual bool Stub(const ModeDescriptor&) const             = 0;
+	virtual bool IsRecordExists(const ModeDescriptor&) const   = 0;
+	virtual bool IsFolderNotEmpty(const ModeDescriptor&) const = 0;
 };
 
 class IContextMenuProvider // NOLINT(cppcoreguidelines-special-member-functions)
@@ -299,7 +301,7 @@ constexpr std::pair<const char*, ModeDescriptor> MODE_DESCRIPTORS[] {
 	 &IContextMenuHandler::OnCreateNewSearchTriggered,
 	 &IContextMenuHandler::OnRemoveSearchTriggered }                                                                                                                     },
 
-	{      Loc::Reviews,                     { ViewMode::Tree, &IModelProvider::CreateTreeModel, NavigationMode::Reviews, &INavigationFilter::IsFolderExists, "reviews" } },
+	{      Loc::Reviews,        { ViewMode::Tree, &IModelProvider::CreateTreeModel, NavigationMode::Reviews, &INavigationFilter::IsFolderNotEmpty, Inpx::REVIEWS_FOLDER } },
 	{  Loc::AlreadyRead,
 	 { ViewMode::List,
 	 &IModelProvider::CreateListModel,
@@ -425,7 +427,7 @@ private: // IContextMenuHandler
 
 	void OnAddToGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::AddToGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::AddToGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnMoveToNewGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
@@ -435,12 +437,12 @@ private: // IContextMenuHandler
 
 	void OnMoveToGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::MoveToGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::MoveToGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionImpl(&GroupController::RemoveFromGroup, indexList, index, item, std::move(callback));
+		ExecuteGroupActionImpl(&IGroupController::RemoveFromGroup, indexList, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromAllGroupsTriggered(const QList<QModelIndex>& indexList, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
@@ -450,27 +452,27 @@ private: // IContextMenuHandler
 
 	void OnRemoveFromGroupOneItemTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveFromGroup, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveFromGroup, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllBooksTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveBooks, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveBooks, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllAuthorsTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveAuthors, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveAuthors, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllSeriesTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveSeries, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveSeries, index, item, std::move(callback));
 	}
 
 	void OnRemoveFromGroupAllKeywordsTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr& item, Callback callback) const override
 	{
-		ExecuteGroupActionInvertedImpl(&GroupController::RemoveKeywords, index, item, std::move(callback));
+		ExecuteGroupActionInvertedImpl(&IGroupController::RemoveKeywords, index, item, std::move(callback));
 	}
 
 	void OnAuthorReviewTriggered(const QList<QModelIndex>&, const QModelIndex& index, const IDataItem::Ptr&, Callback callback) const override
@@ -578,10 +580,13 @@ private: // INavigationFilter
 		return query->Get<int>(0) != 0;
 	}
 
-	bool IsFolderExists(const ModeDescriptor& descriptor) const override
+	bool IsFolderNotEmpty(const ModeDescriptor& descriptor) const override
 	{
-		return descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()
-		    && QDir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter).exists();
+		if (!(descriptor.filterParameter && collectionProvider && collectionProvider->ActiveCollectionExists()))
+			return false;
+
+		const QDir dir(collectionProvider->GetActiveCollection().GetAdditionalFolder() + "/" + descriptor.filterParameter);
+		return dir.exists() && !dir.isEmpty();
 	}
 
 private: // IContextMenuProvider
@@ -608,7 +613,7 @@ private: // IContextMenuProvider
 		query->Execute(!(options & RequestContextMenuOptions::ShowRemoved) ? 1 : 2, id.toLongLong());
 		assert(!query->Eof());
 
-		AddMenuItem(result, REVIEWS, REVIEWS, MenuAction::AuthorReview)->SetData(QVariant(query->Get<int>(0) != 0).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, REVIEWS, Tr(REVIEWS), MenuAction::AuthorReview)->SetData(QVariant(query->Get<int>(0) != 0).toString(), MenuItem::Column::Enabled);
 		return result;
 	}
 
@@ -669,17 +674,17 @@ private: // IContextMenuProvider
 		const auto hasSelection = !!(options & RequestContextMenuOptions::HasSelection);
 		auto       result       = MenuItem::Create();
 
-		AddMenuItem(result, CREATE_NEW_GROUP, CREATE_NEW_GROUP, MenuAction::CreateNewGroup);
-		AddMenuItem(result, RENAME_GROUP, RENAME_GROUP, MenuAction::RenameGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, CREATE_NEW_GROUP, Tr(CREATE_NEW_GROUP), MenuAction::CreateNewGroup);
+		AddMenuItem(result, RENAME_GROUP, Tr(RENAME_GROUP), MenuAction::RenameGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
 		AddMenuItem(result, REMOVE, REMOVE, MenuAction::RemoveGroup)->SetData(QVariant(hasSelection).toString(), MenuItem::Column::Enabled);
-		auto removeFromGroup = AddMenuItem(result, REMOVE_FROM_GROUP, REMOVE_FROM_GROUP);
+		auto removeFromGroup = AddMenuItem(result, REMOVE_FROM_GROUP, Tr(REMOVE_FROM_GROUP));
 		if ([&] {
 				const auto query = db.CreateQuery("select exists (select 42 from Books b join Groups_List_User glu on glu.ObjectID = b.BookID and glu.GroupID = ?)");
 				query->Execute(id.toInt());
 				assert(!query->Eof());
 				return query->Get<int>(0) != 0;
 			}())
-			AddMenuItem(removeFromGroup, ALL_BOOKS, ALL_BOOKS, MenuAction::RemoveFromGroupAllBooks);
+			AddMenuItem(removeFromGroup, ALL_BOOKS, Tr(ALL_BOOKS), MenuAction::RemoveFromGroupAllBooks);
 
 		const auto addRemoveFromGroupItems = [&](const char* queryText, QString subMenuTitle, const int removeAllCommandId) {
 			const auto query = db.CreateQuery(queryText);
@@ -698,7 +703,7 @@ private: // IContextMenuProvider
 			});
 
 			AddMenuItem(subMenu);
-			AddMenuItem(subMenu, ALL, ALL, removeAllCommandId);
+			AddMenuItem(subMenu, ALL, Tr(ALL), removeAllCommandId);
 		};
 
 		constexpr auto authorsQueryText  = "select a.AuthorID, " FLIBRARY_SQL_FULL_AUTHOR_NAME " from Authors a join Groups_List_User glu on "
@@ -720,7 +725,7 @@ private: // IContextMenuProvider
 			return {};
 
 		auto result = MenuItem::Create();
-		AddMenuItem(result, REMOVE_FROM_FAVORITES, REMOVE_FROM_FAVORITES, MenuAction::RemoveFromFavorites)->SetData(QString::number(static_cast<int>(navigationMode)), MenuItem::Column::Parameter);
+		AddMenuItem(result, REMOVE_FROM_FAVORITES, Tr(REMOVE_FROM_FAVORITES), MenuAction::RemoveFromFavorites)->SetData(QString::number(static_cast<int>(navigationMode)), MenuItem::Column::Parameter);
 		return result;
 	}
 
@@ -728,8 +733,8 @@ private: // IContextMenuProvider
 	{
 		auto result = MenuItem::Create();
 
-		AddMenuItem(result, CREATE_NEW_SEARCH, CREATE_NEW_SEARCH, MenuAction::CreateNewSearch);
-		AddMenuItem(result, REMOVE, REMOVE, MenuAction::RemoveSearch)->SetData(QVariant(!!(options & RequestContextMenuOptions::HasSelection)).toString(), MenuItem::Column::Enabled);
+		AddMenuItem(result, CREATE_NEW_SEARCH, Tr(CREATE_NEW_SEARCH), MenuAction::CreateNewSearch);
+		AddMenuItem(result, REMOVE, Tr(REMOVE), MenuAction::RemoveSearch)->SetData(QVariant(!!(options & RequestContextMenuOptions::HasSelection)).toString(), MenuItem::Column::Enabled);
 
 		return result;
 	}
@@ -825,7 +830,7 @@ private:
 		const auto  id            = item->GetData(MenuItem::Column::Parameter).toLongLong();
 		auto        controller    = ILogicFactory::Lock(logicFactory)->CreateGroupController();
 		const auto& controllerRef = *controller;
-		ExecuteGroupAction(controllerRef, invoker, id, GetSelected<GroupController::Id>(index, indexList), [callback = std::move(callback), controller = std::move(controller)](auto) mutable {
+		ExecuteGroupAction(controllerRef, invoker, id, GetSelected<IGroupController::Id>(index, indexList), [callback = std::move(callback), controller = std::move(controller)](auto) mutable {
 			callback();
 			controller.reset();
 		});
@@ -907,7 +912,7 @@ private:
 		static_cast<NavigationMode>(mode) == tableMode ? self.RequestNavigation(true) : models[static_cast<size_t>(tableMode)].reset();
 	}
 
-	static IDataItem::Ptr TreeMenuRequester(DB::IDatabase&, const QString&, const RequestContextMenuOptions options, IDataItem::Ptr result = {})
+	IDataItem::Ptr TreeMenuRequester(DB::IDatabase&, const QString&, const RequestContextMenuOptions options, IDataItem::Ptr result = {}) const
 	{
 		if (!(options & RequestContextMenuOptions::IsTree))
 			return {};
@@ -915,7 +920,7 @@ private:
 		if (!result)
 			result = MenuItem::Create();
 
-		BooksContextMenuProvider::AddTreeMenuItems(result, options);
+		ILogicFactory::Lock(logicFactory)->CreateBooksContextMenuProvider()->AddTreeMenuItems(result, options);
 		return result;
 	}
 
@@ -935,15 +940,15 @@ private:
 		assert(!query->Eof());
 		const auto booksFiltered = !!(static_cast<IDataItem::Flags>(query->Get<int>(0)) & IDataItem::Flags::BooksFiltered);
 
-		const auto parent        = AddMenuItem(result, FILTERS, FILTERS);
+		const auto parent        = AddMenuItem(result, FILTERS, Tr(FILTERS));
 		const auto filterEnabled = QVariant(!!(options & RequestContextMenuOptions::UniFilterEnabled)).toString();
 
-		AddMenuItem(parent, HIDE, HIDE, MenuAction::HideNavigationItem)->SetData(filterEnabled, MenuItem::Column::Enabled);
-		AddMenuItem(parent, FILTER_BOOKS, FILTER_BOOKS, MenuAction::FilterNavigationItemBooks)
+		AddMenuItem(parent, HIDE, Tr(HIDE), MenuAction::HideNavigationItem)->SetData(filterEnabled, MenuItem::Column::Enabled);
+		AddMenuItem(parent, FILTER_BOOKS, Tr(FILTER_BOOKS), MenuAction::FilterNavigationItemBooks)
 			->SetData(QVariant(true).toString(), MenuItem::Column::Checkable)
 			.SetData(QVariant(booksFiltered).toString(), MenuItem::Column::Checked)
 			.SetData(filterEnabled, MenuItem::Column::Enabled);
-		AddMenuItem(parent, FILTER_SETTINGS, FILTER_SETTINGS, MenuAction::ShowFilterSettings);
+		AddMenuItem(parent, FILTER_SETTINGS, Tr(FILTER_SETTINGS), MenuAction::ShowFilterSettings);
 		return result;
 	}
 

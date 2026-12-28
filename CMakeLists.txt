@@ -41,7 +41,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 set(MAJOR_PRODUCT_VERSION 2)
 set(MINOR_PRODUCT_VERSION 7)
-set(PATCH_PRODUCT_VERSION 4)
+set(PATCH_PRODUCT_VERSION 5)
 file(READ ${CMAKE_CURRENT_LIST_DIR}/src/home/flibrary/version/build.h BUILD_PRODUCT_VERSION)
 string(REGEX MATCH "[0-9]+" BUILD_PRODUCT_VERSION ${BUILD_PRODUCT_VERSION})
 
@@ -90,7 +90,7 @@ if(MSVC)
 	if("${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
 	    add_compile_options(/Od /Zi /Gy)
     	add_link_options(/PROFILE /INCREMENTAL:NO /DEBUG /OPT:REF /OPT:ICF)
-	    configure_file("${CMAKE_SOURCE_DIR}/.runsettings" "${CMAKE_BINARY_DIR}/.runsettings" COPYONLY)
+	    configure_file("${EXT_ROOT}/scripts/config/.runsettings" "${CMAKE_BINARY_DIR}/.runsettings" COPYONLY)
 	endif()
 
 	if(QT_MAJOR_VERSION EQUAL 5)

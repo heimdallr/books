@@ -2,18 +2,20 @@
 
 #include "interface/logic/IDataItemFactory.h"
 
-#include "di.h"
+#include "logic/di_logic.h"
+#include "unit-test-util/di.h"
 
 namespace {
 
-using namespace HomeCompa::Flibrary::Test;
+using namespace HomeCompa::Test;
 using namespace HomeCompa::Flibrary;
 
 struct DataItemFactoryTest : public ::testing::Test
 {
 	std::shared_ptr<const IDataItemFactory> dataItemFactory;
 
-	DI di { [](auto& /*builder*/, auto& /*container*/) {
+	DI di { [](auto& builder, auto& container) {
+		DiLogic(builder, container);
 	} };
 
 	void SetUp() override
@@ -38,6 +40,11 @@ struct DataItemFactoryTest : public ::testing::Test
 TEST_F(DataItemFactoryTest, Fail)
 {
 	EXPECT_DEBUG_DEATH(dataItemFactory->CreateDataItem(), "");
+}
+
+TEST_F(DataItemFactoryTest, BookItemRemapColumn)
+{
+	EXPECT_EQ(dataItemFactory->BookItemRemapColumn(0), 0);
 }
 
 #define DATA_ITEM(NAME) \

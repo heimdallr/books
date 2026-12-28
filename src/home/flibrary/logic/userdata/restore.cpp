@@ -176,7 +176,7 @@ private: // Util::SaxParser
 	bool OnError(const size_t line, const size_t column, const QString& text) override
 	{
 		PLOGE << line << ":" << column << " " << text;
-		return true;
+		return false;
 	}
 
 	bool OnFatalError(const size_t line, const size_t column, const QString& text) override
@@ -223,12 +223,7 @@ private:
 	bool OnStartElementFlibraryBackupUserDataItem(const QString& name, const Util::XmlAttributes&)
 	{
 		const auto it = m_restorerCreators.find(name);
-		if (it == m_restorerCreators.end())
-		{
-			PLOGW << "cannot find parser for " << name;
-			m_processed = false;
-			return true;
-		}
+		assert(it != m_restorerCreators.end());
 
 		if (it->second.begin()->first > m_version)
 		{

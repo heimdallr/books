@@ -17,6 +17,7 @@
 #include "database/interface/IQuery.h"
 
 #include "interface/constants/Enums.h"
+#include "interface/constants/ExportStat.h"
 #include "interface/constants/SettingsConstant.h"
 #include "interface/localization.h"
 #include "interface/logic/IAnnotationController.h"
@@ -70,6 +71,7 @@ constexpr auto CONTEXT       = "Requester";
 constexpr auto BOOKS_COUNTER = QT_TRANSLATE_NOOP("Requester", "Books: %1");
 constexpr auto BOOKS         = QT_TRANSLATE_NOOP("Requester", "Books");
 
+constexpr auto HISTORY_BOOKS           = QT_TRANSLATE_NOOP("Requester", R"(Total number of books downloaded: %1)");
 constexpr auto SEARCH_RESULTS_BOOKS    = QT_TRANSLATE_NOOP("Requester", R"(Books found for the request "%1": %2)");
 constexpr auto SEARCH_RESULTS_AUTHORS  = QT_TRANSLATE_NOOP("Requester", R"(Authors found for the request "%1": %2)");
 constexpr auto SEARCH_RESULTS_SERIES   = QT_TRANSLATE_NOOP("Requester", R"(Series found for the request "%1": %2)");
@@ -79,6 +81,8 @@ constexpr auto FIRST                   = QT_TRANSLATE_NOOP("Requester", "<< << T
 constexpr auto PREVIOUS                = QT_TRANSLATE_NOOP("Requester", "<< Back");
 constexpr auto NEXT                    = QT_TRANSLATE_NOOP("Requester", "Forward >>");
 constexpr auto LAST                    = QT_TRANSLATE_NOOP("Requester", "To end >> >>");
+constexpr auto ALL_AUTHORS_BOOKS       = QT_TRANSLATE_NOOP("Requester", "All books by %1");
+constexpr auto ALL_SERIES_BOOKS        = QT_TRANSLATE_NOOP("Requester", R"(All books in "%1")");
 
 constexpr auto BOOK                    = "BookInfo";
 constexpr auto ENTRY                   = "entry";
@@ -223,12 +227,19 @@ constexpr auto BOOK_CONTENT    = R"(
 select 
 	(select a.LastName || coalesce(' ' || nullif(substr(a.FirstName, 1, 1), '') || '.' || coalesce(nullif(substr(a.middleName, 1, 1), '') || '.', ''), '')
 		from Authors a
-		join Author_List al on al.AuthorID = a.AuthorID and al.BookID = b.BookID ORDER BY a.ROWID ASC LIMIT 1
+		join Author_List al on al.AuthorID = a.AuthorID and al.BookID = b.BookID ORDER BY al.OrdNum ASC LIMIT 1
 	), s.SeriesTitle, sl.SeqNumber
 	from Books_View_Opds b
 	left join Series_List sl on sl.BookID = b.BookID
 	left join Series s on s.SeriesID = sl.SeriesID
 	where b.BookID = ?
+)";
+
+constexpr auto HISTORY_QUERY_TEXT = R"(
+	select b.BookID, b.Title
+	from Books_View_Opds b
+	join Export_List_User e on e.BookID = b.BookID and e.ExportType = ?
+	order by e.CreatedAt desc, b.Title
 )";
 
 constexpr auto SEARCH_QUERY_TEXT = R"(
@@ -336,6 +347,8 @@ Util::XmlWriter& operator<<(Util::XmlWriter& writer, const Node& node)
 	std::ranges::for_each(node.attributes, [&](const auto& item) {
 		writer.WriteAttribute(item.first, item.second);
 	});
+	if (!node.author.isEmpty())
+		writer.Guard(u"author")->Guard(u"name")->WriteCharacters(node.author);
 	writer.WriteCharacters(node.value);
 	std::ranges::for_each(node.children, [&](const auto& item) {
 		writer << item;
@@ -355,9 +368,10 @@ QString GetHref(const QString& root, const QString& path, const IRequester::Para
 
 std::vector<Node> GetStandardNodes(QString id, QString title)
 {
+	id.replace('/', ':').prepend("tag:");
 	return std::vector<Node> {
 		{ "updated", QDateTime::currentDateTime().toUTC().toString("yyyy-MM-ddThh:mm:ssZ") },
-		{      "id",                                                         std::move(id) },
+		{      "id",                                                          id.toLower() },
 		{     TITLE,                                                      std::move(title) },
 	};
 }
@@ -588,8 +602,6 @@ Node GetHead(QString id, QString title, QString root, QString self)
 	};
 }
 
-// Join parameters come straight from the http request and are substituted into the query text,
-// so only integer ids and plain genre codes (e.g. "0.001.003") are let through; anything else matches nothing
 QString ToJoinValue(const NavigationDescription& item, const QString& value)
 {
 	if (std::string_view(item.type) == Loc::Genres)
@@ -887,6 +899,14 @@ public:
 			}
 		}
 
+		{
+			const auto query = db.CreateQuery("select count (42) from Export_List_User where ExportType = ?");
+			query->Execute(Flibrary::ExportStat::Type::WebDownload);
+			assert(!query->Eof());
+			if (const auto count = query->Get<int>(0))
+				WriteEntry(head.children, root, Loc::History, {}, Loc::History, Loc::Tr(Loc::NAVIGATION, Loc::History), Tr(BOOKS_COUNTER).arg(count));
+		}
+
 		if (!parameters.contains(Loc::Groups))
 		{
 			for (const auto query = db.CreateQuery(FilterQueryText(QString(GROUPS_SELECT).arg(join))); const auto& rec : *query)
@@ -922,13 +942,15 @@ public:
 		AnnotationControllerObserver::Request(*m_annotationController, parameters.at(BOOKS), [&](const Flibrary::IAnnotationController::IDataProvider& dataProvider) {
 			const auto& book = dataProvider.GetBook();
 
-			head = GetHead(book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
+			auto id = QString("%1/%2").arg(BOOKS, book.GetId());
+
+			head = GetHead(id, book.GetRawData(Flibrary::BookItem::Column::Title), root, CreateSelf(root, BOOKS, parameters));
 
 			const auto strategyCreator = FindSecond(ANNOTATION_CONTROLLER_STRATEGY_CREATORS, root.toStdString().data(), PszComparer {});
 			const auto strategy        = strategyCreator(*m_settings);
 			auto       annotation      = m_annotationController->CreateAnnotation(dataProvider, *strategy);
 
-			auto& entry = WriteEntry(head.children, root, "", parameters, book.GetId(), book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
+			auto& entry = WriteEntry(head.children, root, "", parameters, id, book.GetRawData(Flibrary::BookItem::Column::Title), annotation, false);
 			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
 			{
 				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
@@ -958,6 +980,33 @@ public:
 			const auto format = QFileInfo(book.GetRawData(Flibrary::BookItem::Column::FileName)).suffix();
 			entry.children.emplace_back("dc:language", book.GetRawData(Flibrary::BookItem::Column::Lang));
 			entry.children.emplace_back("dc:format", format);
+			for (size_t i = 0, sz = dataProvider.GetAuthors().GetChildCount(); i < sz; ++i)
+			{
+				const auto& authorItem = dataProvider.GetAuthors().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Authors, authorItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_AUTHORS_BOOKS).arg(authorItem->GetRawData(Flibrary::AuthorItem::Column::Name)) } }
+				);
+			}
+
+			for (size_t i = 0, sz = dataProvider.GetSeries().GetChildCount(); i < sz; ++i)
+			{
+				const auto& seriesItem = dataProvider.GetSeries().GetChild(i);
+				entry.children.emplace_back(
+					"link",
+					QString {
+				},
+					Node::Attributes { { "href", QString("%1?%2=%3").arg(root, Loc::Series, seriesItem->GetId()) },
+					                   { "rel", "related" },
+					                   { "type", "application/atom+xml;profile=opds-catalog;kind=acquisition" },
+					                   { "title", Tr(ALL_SERIES_BOOKS).arg(seriesItem->GetRawData()) } }
+				);
+			}
 			entry.children.emplace_back(
 				"link",
 				QString {
@@ -1000,34 +1049,24 @@ public:
 		return std::invoke(d.getNavigation, static_cast<const INavigationProvider*>(this), std::cref(root), std::cref(parameters), std::cref(d));
 	}
 
-	Node Search(const QString& root, const Parameters& parameters) const
+	void FillPage(
+		const QString&                                                    root,
+		const Parameters&                                                 parameters,
+		Node&                                                             head,
+		const WriteEntries                                                writeEntries,
+		const NavigationDescription&                                      navigationDescription,
+		const QString&                                                    titleCount,
+		const QString&                                                    paginatorUrlParameter,
+		const bool                                                        needSort,
+		const std::function<std::unique_ptr<DB::IQuery>(DB::IDatabase&)>& queryGetter
+	) const
 	{
-		auto separated = GetParameter(parameters, SEPARATED);
-		if (m_settings->Get(OPDS_SEPARATED_SEARCH, false) && separated.isEmpty())
-			return SeparatedSearch(root, parameters);
-
-		if (separated.isEmpty())
-			separated = Loc::AllOptions;
-
-		const auto [terms, termsGui] = ParseSearchString(parameters);
-
-		auto head = GetHead(SEARCH, Tr(NOTHING_FOUND).arg(termsGui), root, CreateSelf(root, SEARCH, parameters));
-
-		static constexpr std::pair<const char*, std::tuple<const char* /*query*/, WriteEntries /*entries writer*/, const NavigationDescription&, const char* /*found message*/>> separatedDescriptions[] {
-			{    Loc::Authors, { SEARCH_QUERY_TEXT_AUTHORS, &WriteNavigationEntries, NAVIGATION_DESCRIPTION[0], SEARCH_RESULTS_AUTHORS } },
-			{     Loc::Series,   { SEARCH_QUERY_TEXT_SERIES, &WriteNavigationEntries, NAVIGATION_DESCRIPTION[1], SEARCH_RESULTS_SERIES } },
-			{      Loc::Books,                    { SEARCH_QUERY_TEXT_BOOKS, &WriteBookEntries, BOOK_DESCRIPTION, SEARCH_RESULTS_BOOKS } },
-			{ Loc::AllOptions,                          { SEARCH_QUERY_TEXT, &WriteBookEntries, BOOK_DESCRIPTION, SEARCH_RESULTS_BOOKS } },
-		};
-
-		const auto [queryText, writeEntries, navigationDescription, foundMessage] = FindSecond(separatedDescriptions, separated.toStdString().data(), PszComparer {});
-
 		const auto n = head.children.size();
 
 		{
 			const auto db   = m_databaseProvider->GetDatabase();
 			auto       ones = [&] {
-				const auto query = db->CreateQuery(FilterQueryText(queryText), terms);
+				const auto query = queryGetter(*db);
 				return *query | std::views::transform([](auto& item) {
 					return std::make_pair(QString { item.template Get<const char*>(0) }, QString { item.template Get<const char*>(1) });
 				}) | std::views::common
@@ -1045,14 +1084,16 @@ public:
 				return item.name;
 			});
 			assert(it != head.children.end());
-			it->value = Tr(foundMessage).arg(termsGui).arg(head.children.size() - n);
+			it->value = titleCount.arg(head.children.size() - n);
 		}
 		{
 			const auto it              = std::ranges::find(head.children, ENTRY, [](const auto& item) {
 				return item.name;
 			});
 			const auto startEntryIndex = std::distance(head.children.begin(), it);
-			std::sort(it, head.children.end());
+
+			if (needSort)
+				std::sort(it, head.children.end());
 
 			const auto start            = GetParameter(parameters, START);
 			const auto selectionSize    = static_cast<long long>(head.children.size());
@@ -1067,7 +1108,7 @@ public:
 			const auto writeNextPage = [&](QString title, const ptrdiff_t nextPageIndex, const ptrdiff_t pos) {
 				auto p   = parameters;
 				p[START] = QString::number(nextPageIndex);
-				const QUrl url(CreateSelf(root, SEARCH, p));
+				const QUrl url(CreateSelf(root, paginatorUrlParameter, p));
 				auto&      entry = *head.children.emplace(std::next(head.children.begin(), pos), ENTRY, QString {}, Node::Attributes {}, GetStandardNodes(QString::number(nextPageIndex), title));
 				entry.title      = std::move(title);
 				entry.children.emplace_back(
@@ -1096,7 +1137,43 @@ public:
 					writeNextPage(Tr(NEXT), startResultIndex + maxResultSize, static_cast<ptrdiff_t>(head.children.size()) - 1);
 			}
 		}
+	}
 
+	Node Search(const QString& root, const Parameters& parameters) const
+	{
+		auto separated = GetParameter(parameters, SEPARATED);
+		if (m_settings->Get(OPDS_SEPARATED_SEARCH, false) && separated.isEmpty())
+			return SeparatedSearch(root, parameters);
+
+		if (separated.isEmpty())
+			separated = Loc::AllOptions;
+
+		const auto [terms, termsGui] = ParseSearchString(parameters);
+
+		auto head = GetHead(SEARCH, Tr(NOTHING_FOUND).arg(termsGui), root, CreateSelf(root, SEARCH, parameters));
+
+		static constexpr std::pair<const char*, std::tuple<const char* /*query*/, WriteEntries /*entries writer*/, const NavigationDescription&, const char* /*found message*/>> separatedDescriptions[] {
+			{    Loc::Authors, { SEARCH_QUERY_TEXT_AUTHORS, &WriteNavigationEntries, NAVIGATION_DESCRIPTION[0], SEARCH_RESULTS_AUTHORS } },
+			{     Loc::Series,   { SEARCH_QUERY_TEXT_SERIES, &WriteNavigationEntries, NAVIGATION_DESCRIPTION[1], SEARCH_RESULTS_SERIES } },
+			{      Loc::Books,                    { SEARCH_QUERY_TEXT_BOOKS, &WriteBookEntries, BOOK_DESCRIPTION, SEARCH_RESULTS_BOOKS } },
+			{ Loc::AllOptions,                          { SEARCH_QUERY_TEXT, &WriteBookEntries, BOOK_DESCRIPTION, SEARCH_RESULTS_BOOKS } },
+		};
+
+		const auto& [queryText, writeEntries, navigationDescription, foundMessage] = FindSecond(separatedDescriptions, separated.toStdString().data(), PszComparer {});
+
+		FillPage(root, parameters, head, writeEntries, navigationDescription, Tr(foundMessage).arg(termsGui), SEARCH, true, [&](DB::IDatabase& db) {
+			return db.CreateQuery(FilterQueryText(queryText), terms);
+		});
+
+		return head;
+	}
+
+	Node GetHistory(const QString& root, const Parameters& parameters) const
+	{
+		auto head = GetHead(SEARCH, Loc::Tr(Loc::NAVIGATION, Loc::History), root, CreateSelf(root, Loc::History, parameters));
+		FillPage(root, parameters, head, &WriteBookEntries, BOOK_DESCRIPTION, Tr(HISTORY_BOOKS), Loc::History, false, [&](DB::IDatabase& db) {
+			return db.CreateQuery(HISTORY_QUERY_TEXT, Flibrary::ExportStat::Type::WebDownload);
+		});
 		return head;
 	}
 
@@ -1430,6 +1507,11 @@ void Requester::Init() const
 QByteArray Requester::Search(const QString& root, const Parameters& parameters) const
 {
 	return m_impl->GetImpl(&Impl::Search, ContentType::Books, std::cref(root), std::cref(parameters));
+}
+
+QByteArray Requester::GetHistory(const QString& root, const Parameters& parameters) const
+{
+	return m_impl->GetImpl(&Impl::GetHistory, ContentType::Books, std::cref(root), std::cref(parameters));
 }
 
 QByteArray Requester::GetBookText(const QString& root, const Parameters& parameters) const

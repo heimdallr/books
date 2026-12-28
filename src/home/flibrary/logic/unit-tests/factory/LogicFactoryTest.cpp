@@ -1,3 +1,5 @@
+#include <mock/logic/MockLogicFactory.h>
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -12,7 +14,8 @@
 #include "database/mock/MockQuery.h"
 #include "database/mock/MockTransaction.h"
 #include "gutil/mock/MockParentWidgetProvider.h"
-#include "mock/logic/MockAbstractItemModel.h"
+#include "logic/di_logic.h"
+#include "mock/common/MockAbstractItemModel.h"
 #include "mock/logic/MockAnnotationController.h"
 #include "mock/logic/MockAuthorAnnotationController.h"
 #include "mock/logic/MockBookExtractor.h"
@@ -39,8 +42,7 @@
 #include "mock/util/MockSettings.h"
 #include "unit-test-util/book.h"
 #include "unit-test-util/database.h"
-
-#include "di.h"
+#include "unit-test-util/di.h"
 
 namespace {
 
@@ -133,51 +135,53 @@ TEST(LogicFactoryTestStatic, FillScriptTemplate)
 namespace LogicFactoryTest {
 
 using namespace HomeCompa::DB::Test;
-using namespace HomeCompa::Util::Test;
 using namespace HomeCompa::Flibrary::Test;
 using namespace HomeCompa::Flibrary;
 using namespace HomeCompa::Test;
 using namespace HomeCompa;
 
-#define LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO             \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UiFactory)                   \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ParentWidgetProvider)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(Settings)                    \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ModelProvider)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(DatabaseController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(DatabaseProvider)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionCleaner)           \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(CollectionProvider)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(MenuCustomizer)              \
-LOGIC_FACTORY_TEST_MOCK_ITEM(NavigationInfoProvider)      \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookInfoProvider)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(AnnotationController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(AuthorAnnotationController)  \
-LOGIC_FACTORY_TEST_MOCK_ITEM(FilterController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookExtractor)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookInteractor)              \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ProgressController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ReaderController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(ScriptController)            \
-LOGIC_FACTORY_TEST_MOCK_ITEM(NavigationQueryExecutor)     \
-LOGIC_FACTORY_TEST_MOCK_ITEM(BookSearchController)        \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UserDataController)          \
-LOGIC_FACTORY_TEST_MOCK_ITEM(UpdateChecker)               \
-LOGIC_FACTORY_TEST_MOCK_ITEM(OpdsController)
-
 struct LogicFactoryTest : testing::Test
 {
-#define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME = std::make_shared<testing::StrictMock<Mock##NAME>>();
-	LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef LOGIC_FACTORY_TEST_MOCK_ITEM
+#define MOCK_ITEMS_X_MACRO(X)      \
+	X(UiFactory)                   \
+	X(ParentWidgetProvider)        \
+	X(Settings)                    \
+	X(ModelProvider)               \
+	X(DatabaseController)          \
+	X(DatabaseProvider)            \
+	X(CollectionCleaner)           \
+	X(CollectionController)        \
+	X(CollectionProvider)          \
+	X(MenuCustomizer)              \
+	X(NavigationInfoProvider)      \
+	X(BookInfoProvider)            \
+	X(AnnotationController)        \
+	X(AuthorAnnotationController)  \
+	X(FilterController)            \
+	X(BookExtractor)               \
+	X(BookInteractor)              \
+	X(ProgressController)          \
+	X(ReaderController)            \
+	X(ScriptController)            \
+	X(NavigationQueryExecutor)     \
+	X(BookSearchController)        \
+	X(UserDataController)          \
+	X(UpdateChecker)               \
+	X(MainProgressController)      \
+	X(OpdsController)
 
-	DI di { [this](Hypodermic::ContainerBuilder& builder, Hypodermic::Container& /*container*/) {
-#define LOGIC_FACTORY_TEST_MOCK_ITEM(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
-		LOGIC_FACTORY_TEST_MOCK_ITEMS_X_MACRO
-#undef LOGIC_FACTORY_TEST_MOCK_ITEM
-		builder.registerInstance(m_ProgressController).as<IMainProgressController>();
+#define MOCK_ITEM(NAME) std::shared_ptr<testing::StrictMock<Mock##NAME>> m_##NAME { std::make_shared<testing::StrictMock<Mock##NAME>>() };
+	MOCK_ITEMS_X_MACRO(MOCK_ITEM)
+#undef MOCK_ITEM
+
+	DI di { [this](Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypodermic::Container>& container) {
+		DiLogic(builder, container);
+#define REGISTER_MOCK_INSTANCE(NAME) builder.registerInstance(m_##NAME).as<I##NAME>();
+		MOCK_ITEMS_X_MACRO(REGISTER_MOCK_INSTANCE)
+#undef REGISTER_MOCK_INSTANCE
 	} };
+
+#undef MOCK_ITEMS_X_MACRO
 
 	std::shared_ptr<ILogicFactory> logicFactory { di.Resolve<ILogicFactory>() };
 
@@ -227,7 +231,7 @@ TEST_F(LogicFactoryTest, GetTreeViewControllerFail)
 TEST_F(LogicFactoryTest, GetTreeViewControllerNavigation)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
@@ -238,7 +242,7 @@ TEST_F(LogicFactoryTest, GetTreeViewControllerBooks)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Books));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Books));
 }
@@ -277,7 +281,7 @@ TEST_F(LogicFactoryTest, CreateUserDataController)
 TEST_F(LogicFactoryTest, CreateBooksExtractor)
 {
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(QString {})).WillOnce(testing::Return(false)).WillOnce(testing::Return(3));
-	EXPECT_CALL(*m_ProgressController, RegisterObserver);
+	EXPECT_CALL(*m_MainProgressController, RegisterObserver);
 	const auto getTransaction = [] {
 		auto transaction = CreateTransaction();
 		EXPECT_CALL(*transaction, CreateCommand).WillOnce(testing::Return(CreateCommand())).WillOnce(testing::Return(CreateCommand()));
@@ -319,6 +323,11 @@ TEST_F(LogicFactoryTest, CreateOpdsController)
 TEST_F(LogicFactoryTest, CreateFillTemplateConverter)
 {
 	EXPECT_TRUE(!!logicFactory->CreateFillTemplateConverter(true));
+}
+
+TEST_F(LogicFactoryTest, CreateBookHasher)
+{
+	EXPECT_TRUE(!!logicFactory->CreateBookHasher());
 }
 
 struct LogicFactoryCreateFillTemplateConverter
@@ -416,6 +425,11 @@ TEST_F(LogicFactoryTest, CreateTemporaryDir)
 	EXPECT_NE(files[4], files[5]);
 
 	EXPECT_TRUE(!!logicFactory->CreateTemporaryDir(t2->filePath(FILE)));
+}
+
+TEST_F(LogicFactoryTest, CreateRestAPIConnection)
+{
+	EXPECT_TRUE(!!logicFactory->CreateRestAPIConnection("address", {}));
 }
 
 TEST_F(LogicFactoryTest, GetExtractedBooksInvalidIndex)
@@ -518,7 +532,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBookEmpty)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	const auto book = logicFactory->GetCurrentExtractedBook();
 	EXPECT_EQ(book.id, 0);
 }
@@ -528,8 +542,8 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
-	const auto bookTreeViewcontroller = logicFactory->GetTreeViewController(ItemType::Books);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
+	const auto bookTreeViewController = logicFactory->GetTreeViewController(ItemType::Books);
 
 	testing::StrictMock<MockAbstractItemModel> model;
 	EXPECT_CALL(model, setData).WillOnce([&](const QModelIndex&, const QVariant& value, int) {
@@ -572,7 +586,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 	testing::StrictMock<MockTreeViewControllerObserver> observer;
 	EXPECT_CALL(observer, GetModel).WillOnce(testing::Return(&model));
 	EXPECT_CALL(observer, GetCurrentIndex).WillOnce(testing::Return(model.CreateIndex(0, 0)));
-	bookTreeViewcontroller->RegisterObserver(&observer);
+	bookTreeViewController->RegisterObserver(&observer);
 
 	const auto getQuery = [&] {
 		auto query = CreateQuery();
@@ -594,7 +608,7 @@ TEST_F(LogicFactoryTest, GetCurrentExtractedBook)
 TEST_F(LogicFactoryTest, FindBook1)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
@@ -612,14 +626,14 @@ TEST_F(LogicFactoryTest, FindBook1)
 TEST_F(LogicFactoryTest, FindBook2)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
 	EXPECT_CALL(*m_Settings, Get(testing::_, testing::Matcher<const QVariant&>(testing::_))).WillOnce(testing::Return(false)).WillOnce(testing::Return(QString {}));
 	EXPECT_CALL(*m_BookInfoProvider, SetBooksViewMode);
 	EXPECT_CALL(*m_BookInfoProvider, SetBookRequestCallback);
-	EXPECT_CALL(*m_BookInfoProvider, RegisterObserver);
+	EXPECT_CALL(*m_BookInfoProvider, DoRegisterObserver);
 	const auto bookTreeViewController = logicFactory->GetTreeViewController(ItemType::Books);
 	EXPECT_TRUE(!!bookTreeViewController);
 
@@ -641,7 +655,7 @@ TEST_F(LogicFactoryTest, FindBook2)
 TEST_F(LogicFactoryTest, FindBook3)
 {
 	EXPECT_CALL(*m_MenuCustomizer, IsHidden).WillRepeatedly(testing::Return(true));
-	EXPECT_CALL(*m_DatabaseController, RegisterObserver);
+	EXPECT_CALL(*m_DatabaseController, DoRegisterObserver);
 	EXPECT_CALL(*m_CollectionProvider, ActiveCollectionExists).WillOnce(testing::Return(false));
 	EXPECT_TRUE(!!logicFactory->GetTreeViewController(ItemType::Navigation));
 
@@ -663,6 +677,17 @@ TEST_F(LogicFactoryTest, FindBook3)
 			return true;
 		});
 	EXPECT_NO_THROW(logicFactory->FindBook(NavigationMode::Groups, "Favorites", 42));
+}
+
+TEST_F(LogicFactoryTest, StartReader)
+{
+	QObject obj;
+	EXPECT_FALSE(logicFactory->StartReader("fakeProcessName", "fakeFileName", std::make_shared<testing::NiceMock<MockTemporaryDir>>(), &obj));
+}
+
+TEST_F(LogicFactoryTest, StartDetachedProcess)
+{
+	EXPECT_FALSE(logicFactory->StartDetachedProcess("fakeProcessName", {}));
 }
 
 } // namespace LogicFactoryTest

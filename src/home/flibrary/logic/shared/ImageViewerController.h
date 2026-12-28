@@ -3,6 +3,7 @@
 #include "fnd/NonCopyMovable.h"
 #include "fnd/memory.h"
 
+#include "interface/logic/IFileSystemController.h"
 #include "interface/logic/IImageViewerController.h"
 #include "interface/logic/IModelProvider.h"
 
@@ -15,7 +16,12 @@ class ImageViewerController final : public IImageViewerController
 	NON_COPY_MOVABLE(ImageViewerController)
 
 public:
-	ImageViewerController(std::shared_ptr<const IModelProvider> modelProvider, std::shared_ptr<IBookInfoProvider> bookInfoProvider, std::shared_ptr<IMainProgressController> progressController);
+	ImageViewerController(
+		std::shared_ptr<const IModelProvider>        modelProvider,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<IBookInfoProvider>           bookInfoProvider,
+		std::shared_ptr<IMainProgressController>     progressController
+	);
 	~ImageViewerController() override;
 
 private: // IImageViewerController

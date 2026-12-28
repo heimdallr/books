@@ -429,6 +429,7 @@ private:
 #undef OPDS_INVOKER_ITEM
 			{ nullptr, &IRequester::GetRoot },
 			{ "search", &IRequester::Search },
+			{ "History", &IRequester::GetHistory },
 			{ "read", &IRequester::GetBookText },
 		};
 
@@ -449,13 +450,34 @@ private:
 			});
 		};
 
-		route(SET_CURRENT_COLLECTION, &IRequester::GetRoot, [this](IRequester::Parameters& parameters) {
-			if (const auto it = parameters.find("id"); it != parameters.end())
-			{
-				m_collectionController->SetActiveCollection(it->second);
-				m_requester->Init();
-				parameters.erase(it);
-			}
+		m_server.route(QString("%1/%2").arg(root, SET_CURRENT_COLLECTION), [this, root](const QHttpServerRequest& request) {
+			return Authorization(
+				request,
+				web,
+				[root](IRequester::Parameters& parameters, const QString&) {
+					auto home = root;
+					if (const auto session = IRequester::GetParameter(parameters, SESSION); !session.isEmpty())
+						home.append("?session=").append(session);
+					home = home.toHtmlEscaped();
+					return QHttpServerResponse(
+						"text/html",
+						QString(R"(<html><head><meta charset="UTF-8"><meta http-equiv="refresh" content="3; url=%1"></head><body><a href="%1">&#x2302;</a></body></html>)").arg(home).toUtf8()
+					);
+				},
+				[this](IRequester::Parameters& parameters) {
+					const auto it     = parameters.find("id");
+					const auto exists = it != parameters.end() && std::ranges::any_of(m_collectionController->GetCollections(), [&](const auto& collection) {
+											return collection->id == it->second;
+										});
+					if (!exists || it->second == m_collectionController->GetActiveCollectionId())
+						return;
+
+					m_collectionController->SetActiveCollection(it->second);
+					QTimer::singleShot(std::chrono::milliseconds(500), this, [] {
+						QCoreApplication::exit(Global::RESTART_APP);
+					});
+				}
+			);
 		});
 
 		for (const auto& [path, invoker] : descriptions)
@@ -511,15 +533,15 @@ private:
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_DATA_COMPACT).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBook, value, false, true);
+			return GetBook(request, &INoSqlRequester::GetBookForDownload, value, false, true);
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_DATA).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBook, value, true, true);
+			return GetBook(request, &INoSqlRequester::GetBookForDownload, value, true, true);
 		});
 
 		m_server.route(QString(GET_BOOKS_API_BOOK_ZIP).arg(ARG), [this](const QString& value, const QHttpServerRequest& request) {
-			return GetBook(request, &INoSqlRequester::GetBookZip, value, true, false);
+			return GetBook(request, &INoSqlRequester::GetBookForDownloadZip, value, true, false);
 		});
 	}
 

@@ -52,9 +52,9 @@ bool EmbeddedCommandDownload(const QString& argStr)
 	{
 		QBuffer buffer(&bytes);
 		buffer.open(QIODevice::WriteOnly);
-		QEventLoop          eventLoop;
-		Network::Downloader downloader;
-		downloader.Download(url, buffer, [&](size_t, const int code, const QString& message) {
+		QEventLoop eventLoop;
+		const auto downloader = Network::AbstractDownloader::Create();
+		downloader->Download(url, buffer, [&](size_t, const int code, const QString& message) {
 			if (!message.isEmpty())
 			{
 				PLOGE << QString("Download %1 failed: %2. %3").arg(url).arg(code).arg(message);

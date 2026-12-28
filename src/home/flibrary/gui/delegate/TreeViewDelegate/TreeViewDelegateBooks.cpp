@@ -120,7 +120,12 @@ public:
 		: m_view { uiFactory.GetTreeView() }
 		, m_settings { std::move(settings) }
 	{
+		const bool libRateStars =
+			m_settings->Get(Constant::Settings::PREFER_LIBRATE_VIEW_PRECISION_KEY, Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT) <= Constant::Settings::LIBRATE_VIEW_PRECISION_DEFAULT;
+
 		m_alignments.fill(Qt::AlignLeft);
+		if (!libRateStars)
+			m_alignments[BookItem::Column::LibRate] = Qt::AlignRight;
 		for (const auto column : { BookItem::Column::Size, BookItem::Column::SeqNumber, BookItem::Column::Year })
 			m_alignments[column] = Qt::AlignRight;
 		m_alignments[BookItem::Column::Lang] = Qt::AlignHCenter;
@@ -130,7 +135,8 @@ public:
 #undef BOOKS_COLUMN_ITEM
 
 		m_textDelegates.fill(m_textDelegateDefault);
-		m_textDelegates[BookItem::Column::LibRate]   = std::make_shared<TextDelegateStars>(*m_settings, Constant::Settings::PREFER_LIB_RATE_STAR_SYMBOL_KEY);
+		if (libRateStars)
+			m_textDelegates[BookItem::Column::LibRate] = std::make_shared<TextDelegateStars>(*m_settings, Constant::Settings::PREFER_LIB_RATE_STAR_SYMBOL_KEY);
 		m_textDelegates[BookItem::Column::UserRate]  = std::make_shared<TextDelegateStars>(*m_settings, Constant::Settings::PREFER_USER_RATE_STAR_SYMBOL_KEY);
 		m_textDelegates[BookItem::Column::Size]      = std::make_shared<TextDelegateSize>();
 		m_textDelegates[BookItem::Column::SeqNumber] = m_textDelegates[BookItem::Column::Year] = std::make_shared<TextDelegateNumber>();

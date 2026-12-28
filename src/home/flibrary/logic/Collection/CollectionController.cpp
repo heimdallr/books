@@ -2,7 +2,7 @@
 
 #include <thread>
 
-#include <QEventLoop>
+#include <QEventLoop> // Qt5
 #include <QTemporaryDir>
 #include <QTimer>
 
@@ -34,7 +34,7 @@ constexpr auto SAVE_USER_DATA_KEY = "ui/removeCollectionSaveUserData";
 
 struct NeedSaveUserData
 {
-	enum
+	enum : uint8_t
 	{
 		Ask,
 		Yes,
@@ -151,20 +151,25 @@ public:
 
 	void RescanCollectionFolder()
 	{
+		if (m_parser)
+		{
+			PLOGW << "Collection is currently being processed";
+			return;
+		}
+
 		const auto& collection = GetActiveCollection();
-		auto        parser     = std::make_shared<Inpx::Parser>();
-		auto&       parserRef  = *parser;
+		m_parser               = std::make_unique<Inpx::Parser>();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = std::move(parser), tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
+		auto callback          = [this, tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
+			const ScopedCall parserResetGuard([this] {
+				m_parser.reset();
 			});
 			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_UPDATED);
 			Perform(&ICollectionsObserver::OnActiveCollectionChanged);
 		};
 		Perform(&ICollectionsObserver::OnNewCollectionCreating, true);
-		parserRef.RescanCollection(ini, static_cast<Inpx::CreateCollectionMode>(collection.createCollectionMode), std::move(callback));
+		m_parser->RescanCollection(ini, static_cast<Inpx::CreateCollectionMode>(collection.createCollectionMode), std::move(callback));
 	}
 
 	void RemoveCollection()
@@ -303,7 +308,7 @@ private:
 
 		if (needSaveUserData == NeedSaveUserData::Ask)
 		{
-			Util::DialogInitializer dialogInitializer { Tr(SAVE_USER_DATA), QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes, Tr(DO_NOT_ASK_ANYMORE) };
+			Util::DialogInitializer dialogInitializer { .text = Tr(SAVE_USER_DATA), .buttons = QMessageBox::Yes | QMessageBox::No, .defaultButton = QMessageBox::Yes, .checkboxText = Tr(DO_NOT_ASK_ANYMORE) };
 			const auto              answer = m_uiFactory->ShowQuestion(dialogInitializer);
 			if (dialogInitializer.checked && *dialogInitializer.checked == Qt::Checked)
 				m_settings->Set(SAVE_USER_DATA_KEY, answer == QMessageBox::Yes ? NeedSaveUserData::Yes : NeedSaveUserData::No);
@@ -329,6 +334,12 @@ private:
 	[[nodiscard]] bool
 	CreateNew(QString name, QString dbOrigin, QString folderOrigin, QString additionalFolderOrigin, QString inpxOrigin, const QString& defaultArchiveType, const Inpx::CreateCollectionMode mode)
 	{
+		if (m_parser)
+		{
+			PLOGW << "Collection is currently being processed";
+			return false;
+		}
+
 		const auto db               = Util::ToAbsolutePath(dbOrigin);
 		const auto folder           = Util::ToAbsolutePath(folderOrigin);
 		const auto additionalFolder = Util::ToAbsolutePath(additionalFolderOrigin);
@@ -347,8 +358,7 @@ private:
 			return false;
 		}
 
-		auto  parser       = std::make_shared<Inpx::Parser>();
-		auto& parserRef    = *parser;
+		m_parser           = std::make_unique<Inpx::Parser>();
 		auto [tmpDir, ini] = Inpx::Parser::GetIniMap(db, folder, additionalFolder, inpx, true);
 		ini.try_emplace(DEFAULT_ARCHIVE_TYPE, defaultArchiveType);
 
@@ -360,10 +370,9 @@ private:
 		                 additionalFolderOrigin = std::move(additionalFolderOrigin),
 		                 inpxOrigin             = std::move(inpxOrigin),
 		                 mode,
-		                 parser       = std::move(parser),
 		                 tmpDirUnused = std::move(tmpDir)](const Inpx::UpdateResult& updateResult) mutable {
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
+			const ScopedCall parserResetGuard([this] {
+				m_parser.reset();
 			});
 			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_CREATED);
@@ -371,7 +380,7 @@ private:
 				std::ignore = Add(std::move(name), std::move(dbOrigin), std::move(folderOrigin), std::move(additionalFolderOrigin), std::move(inpxOrigin), mode);
 		};
 		Perform(&ICollectionsObserver::OnNewCollectionCreating, true);
-		parserRef.CreateNewCollection(std::move(ini), mode, std::move(callback));
+		m_parser->CreateNewCollection(std::move(ini), mode, std::move(callback));
 
 		return true;
 	}
@@ -389,24 +398,29 @@ private:
 
 	void UpdateCollection(const Collection& updatedCollection)
 	{
+		if (m_parser)
+		{
+			PLOGW << "Collection is currently being processed";
+			return;
+		}
+
 		const auto& collection = GetActiveCollection();
-		auto        parser     = std::make_shared<Inpx::Parser>();
-		auto&       parserRef  = *parser;
+		m_parser               = std::make_unique<Inpx::Parser>();
 		auto [tmpDir, ini]     = Inpx::Parser::GetIniMap(collection.GetDatabase(), collection.GetFolder(), collection.GetAdditionalFolder(), collection.GetInpx(), true);
-		auto callback          = [this, parser = std::move(parser), tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) mutable {
+		auto callback          = [this, tmpDir = std::move(tmpDir), name = collection.name](const Inpx::UpdateResult& updateResult) {
 			if (updateResult.oldDataUpdateFound)
 			{
 				PLOGW << "Old indices changed. It is recommended to recreate the collection again.";
 			}
-			const ScopedCall parserResetGuard([parser = std::move(parser)]() mutable {
-				parser.reset();
+			const ScopedCall parserResetGuard([this] {
+				m_parser.reset();
 			});
 			Perform(&ICollectionsObserver::OnNewCollectionCreating, false);
 			ShowUpdateResult(updateResult, name, COLLECTION_UPDATE_ACTION_UPDATED);
 			Perform(&ICollectionsObserver::OnActiveCollectionChanged);
 		};
 		Perform(&ICollectionsObserver::OnNewCollectionCreating, true);
-		parserRef.UpdateCollection(ini, static_cast<Inpx::CreateCollectionMode>(updatedCollection.createCollectionMode), std::move(callback));
+		m_parser->UpdateCollection(ini, static_cast<Inpx::CreateCollectionMode>(updatedCollection.createCollectionMode), std::move(callback));
 	}
 
 	void ShowUpdateResult(const Inpx::UpdateResult& updateResult, const QString& name, const char* action)
@@ -437,6 +451,7 @@ private:
 	PropagateConstPtr<IUiFactory, std::shared_ptr>          m_uiFactory;
 	std::weak_ptr<ITaskQueue>                               m_taskQueue;
 	int                                                     m_overwriteConfirmCount { 0 };
+	std::unique_ptr<Inpx::Parser>                           m_parser;
 };
 
 CollectionController::CollectionController(

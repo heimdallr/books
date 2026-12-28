@@ -5,6 +5,8 @@
 
 #include "interface/logic/ICommandLine.h"
 
+#include "util/app.h"
+
 namespace HomeCompa::Flibrary {
 
 class CommandLine final : public ICommandLine
@@ -12,7 +14,7 @@ class CommandLine final : public ICommandLine
 	NON_COPY_MOVABLE(CommandLine)
 
 public:
-	CommandLine();
+	explicit CommandLine(const std::shared_ptr<const Util::IApplication>& application);
 	~CommandLine() override;
 
 public:

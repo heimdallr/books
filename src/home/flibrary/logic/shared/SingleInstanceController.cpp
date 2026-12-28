@@ -10,6 +10,8 @@
 #include "interface/localization.h"
 #include "interface/logic/ISingleInstanceController.h"
 
+#include "log.h"
+
 using namespace HomeCompa;
 using namespace Flibrary;
 
@@ -22,12 +24,12 @@ constexpr auto MULTIPLE_INSTANCE_APP_KEY = "Preferences/MultipleInstance";
 constexpr auto SERVER_NAME               = "dd51de1b-7ef5-426b-baf0-180c20a6310e";
 constexpr auto SERVER_MESSAGE            = "show";
 
-#define MODE_ITEMS_X_MACRO                                                                                                                                                                                     \
-	MODE_ITEM(Enabled)                                                                                                                                                                                         \
-	MODE_ITEM(Disabled)                                                                                                                                                                                        \
+#define MODE_ITEMS_X_MACRO  \
+	MODE_ITEM(Enabled)      \
+	MODE_ITEM(Disabled)     \
 	MODE_ITEM(Dialog)
 
-enum class Mode
+enum class Mode : uint8_t
 {
 #define MODE_ITEM(NAME) NAME,
 	MODE_ITEMS_X_MACRO
@@ -61,6 +63,12 @@ struct SingleInstanceController::Impl final : Observable<IObserver>
 
 		server        = std::make_unique<QLocalServer>();
 		firstInstance = server->listen(SERVER_NAME);
+		if (!firstInstance)
+		{
+			server.reset();
+			return;
+		}
+
 		QObject::connect(server.get(), &QLocalServer::newConnection, [this] {
 			while (server->hasPendingConnections())
 			{
@@ -73,12 +81,19 @@ struct SingleInstanceController::Impl final : Observable<IObserver>
 		});
 	}
 
+	~Impl() override
+	{
+		if (server)
+			QLocalServer::removeServer(SERVER_NAME);
+	}
+
 private:
-	bool TryToConnect(const IUiFactory& uiFactory) const
+	[[nodiscard]] bool TryToConnect(const IUiFactory& uiFactory) const
 	{
 		QLocalSocket localSocket;
 		localSocket.connectToServer(SERVER_NAME, QIODevice::WriteOnly);
-		localSocket.waitForConnected(50);
+		const auto connected = localSocket.waitForConnected(50);
+		PLOGV_IF(connected) << "connection established";
 
 		if (localSocket.state() != QLocalSocket::LocalSocketState::ConnectedState)
 			return false;
@@ -109,6 +124,8 @@ private:
 
 		return true;
 	}
+
+	NON_COPY_MOVABLE(Impl)
 };
 
 SingleInstanceController::SingleInstanceController(const std::shared_ptr<const ISettings>& settings, const std::shared_ptr<const IUiFactory>& uiFactory)

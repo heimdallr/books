@@ -298,6 +298,10 @@
         <translation>Оновлено:</translation>
     </message>
     <message>
+        <source>WebDownload</source>
+        <translation>Завантаження</translation>
+    </message>
+    <message>
         <source>cover</source>
         <translation>Обкладинка</translation>
     </message>
@@ -1317,6 +1321,10 @@ Restart now?</source>
     <message>
         <source>astrology</source>
         <translation>Астрологія</translation>
+    </message>
+    <message>
+        <source>auto_biography</source>
+        <translation>Автобіографії</translation>
     </message>
     <message>
         <source>auto_business</source>
@@ -2751,17 +2759,6 @@ Try again?</source>
     </message>
 </context>
 <context>
-    <name>HomeCompa::Flibrary::FastFilterWidget</name>
-    <message>
-        <source>Deselect all</source>
-        <translation type="vanished">Скасувати виділення</translation>
-    </message>
-    <message>
-        <source>Select all</source>
-        <translation type="vanished">Виділити все</translation>
-    </message>
-</context>
-<context>
     <name>HomeCompa::Flibrary::MigrateWindow</name>
     <message>
         <source>The database migration process is in progress...</source>
@@ -2830,6 +2827,10 @@ Try again?</source>
         <source>Set icon</source>
         <translation>Встановити піктограму</translation>
     </message>
+    <message>
+        <source>To add &quot;%1&quot; to the toolbar, set the icon first</source>
+        <translation>Щоб додати &quot;%1&quot; на панель інструментів, спочатку налаштуйте піктограму</translation>
+    </message>
 </context>
 <context>
     <name>HotkeyManager</name>
@@ -2842,12 +2843,12 @@ Try again?</source>
         <translation>Не вдається відкрити %1</translation>
     </message>
     <message>
-        <source>File %1 is empty</source>
-        <translation>Файл %1 порожній</translation>
-    </message>
-    <message>
         <source>Image %1 probably corrupted</source>
         <translation>Зображення %1, ймовірно, пошкоджене</translation>
+    </message>
+    <message>
+        <source>Navigation context menu</source>
+        <translation>Контекстне меню навігації</translation>
     </message>
 </context>
 <context>
@@ -5631,6 +5632,14 @@ Try again?</source>
         <translation>&lt;&lt; Назад</translation>
     </message>
     <message>
+        <source>All books by %1</source>
+        <translation>Усі книги %1</translation>
+    </message>
+    <message>
+        <source>All books in &quot;%1&quot;</source>
+        <translation>Усі книги із &quot;%1&quot;</translation>
+    </message>
+    <message>
         <source>Authors found for the request &quot;%1&quot;: %2</source>
         <translation>За запитом &quot;%1%&quot; знайдені автори %2</translation>
     </message>
@@ -5665,6 +5674,10 @@ Try again?</source>
     <message>
         <source>To end &gt;&gt; &gt;&gt;</source>
         <translation>В кінець &gt;&gt; &gt;&gt;</translation>
+    </message>
+    <message>
+        <source>Total number of books downloaded: %1</source>
+        <translation>Завантажено книг: %1</translation>
     </message>
 </context>
 <context>

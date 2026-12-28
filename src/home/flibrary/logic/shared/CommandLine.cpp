@@ -26,7 +26,7 @@ struct CommandLine::Impl
 	std::filesystem::path inpx;
 };
 
-CommandLine::CommandLine()
+CommandLine::CommandLine(const std::shared_ptr<const Util::IApplication>& application)
 {
 	QCommandLineParser parser;
 	parser.setApplicationDescription(Tr(APPLICATION_DESCRIPTION).arg(COMPANY_ID));
@@ -34,17 +34,12 @@ CommandLine::CommandLine()
 	parser.addVersionOption();
 	parser.addPositionalArgument("file", Tr(POSITIONAL_ARGUMENT_DESCRIPTION));
 	Log::LoggingInitializer::AddLogFileOption(parser, "");
-	parser.process(QCoreApplication::arguments());
+	parser.process(application->GetCommandLine());
 	const auto positionalArguments = parser.positionalArguments();
 
 	if (positionalArguments.empty())
 		return;
 
-	static bool firstStart = true;
-	if (!firstStart)
-		return;
-
-	firstStart = false;
 	if (const auto file = Platform::StringToPath(positionalArguments.front()); file.extension() == ".inpx")
 		m_impl->inpx = file.parent_path().make_preferred();
 }

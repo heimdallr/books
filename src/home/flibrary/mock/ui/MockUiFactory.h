@@ -34,6 +34,7 @@ public: // Util::IUiFactory
 	MOCK_METHOD(QString, GetOpenFileName, (const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options), (const, override));
 	MOCK_METHOD(QString, GetSaveFileName, (const QString& key, const QString& title, const QString& filter, const QString& dir, const QFileDialog::Options& options), (const, override));
 	MOCK_METHOD(QString, GetExistingDirectory, (const QString& key, const QString& title, const QString& dir, const QFileDialog::Options& options), (const, override));
+	MOCK_METHOD(Qt::KeyboardModifiers, GetKeyboardModifiers, (), (const, override));
 
 public: // IUiFactory
 	MOCK_METHOD(std::shared_ptr<TreeView>, CreateTreeViewWidget, (ItemType type), (const, override));
@@ -47,6 +48,7 @@ public: // IUiFactory
 	MOCK_METHOD(std::shared_ptr<QDialog>, CreateFilterSettingsDialog, (), (const, override));
 	MOCK_METHOD(std::shared_ptr<IComboBoxTextDialog>, CreateComboBoxTextDialog, (QString title), (const, override));
 	MOCK_METHOD(std::shared_ptr<QMainWindow>, CreateQueryWindow, (), (const, override));
+	MOCK_METHOD(std::shared_ptr<IClipboard>, CreateClipboard, (), (const, override));
 	MOCK_METHOD(QWidget*, CreateCollectionCleaner, (QStackedWidget * stackedWidget), (const, override));
 	MOCK_METHOD(QWidget*, CreateImageViewer, (QStackedWidget * stackedWidget), (const, override));
 	MOCK_METHOD(void, CreateAuthorReview, (long long id), (const, override));

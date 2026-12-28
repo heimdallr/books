@@ -1,11 +1,14 @@
 #pragma once
 
+#include "fnd/ISettings.h"
+#include "fnd/NonCopyMovable.h"
+#include "fnd/memory.h"
+
+#include "interface/logic/IFileSystemController.h"
 #include "interface/logic/IMenuCustomizer.h"
 #include "interface/ui/IUiFactory.h"
 
 #include "gutil/interface/IParentWidgetProvider.h"
-
-#include "BooksContextMenuProvider.h"
 
 namespace HomeCompa::Flibrary {
 
@@ -14,7 +17,12 @@ class MenuCustomizer final : public IMenuCustomizer
 	NON_COPY_MOVABLE(MenuCustomizer)
 
 public:
-	MenuCustomizer(std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider, std::shared_ptr<const IUiFactory> uiFactory, std::shared_ptr<ISettings> settings);
+	MenuCustomizer(
+		std::shared_ptr<const IParentWidgetProvider> parentWidgetProvider,
+		std::shared_ptr<const IUiFactory>            uiFactory,
+		std::shared_ptr<const IFileSystemController> fileSystemController,
+		std::shared_ptr<ISettings>                   settings
+	);
 	~MenuCustomizer() override;
 
 private: // IMenuCustomizer
