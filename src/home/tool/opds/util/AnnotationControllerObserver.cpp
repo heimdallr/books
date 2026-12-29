@@ -32,7 +32,7 @@ void RunOnMainThread(F&& f)
 bool AnnotationControllerObserver::Request(Flibrary::IAnnotationController& controller, const QString& bookId, const Functor& onAnnotation)
 {
 	static std::mutex requestGuard;
-	std::unique_lock   lock(requestGuard);
+	std::unique_lock  lock(requestGuard);
 
 	QEventLoop                   eventLoop;
 	bool                         received = false;

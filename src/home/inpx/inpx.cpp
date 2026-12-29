@@ -2248,7 +2248,7 @@ where b.FileName = ? and b.Ext = ?)");
 		auto annotation = !!(m_mode & CreateCollectionMode::LoadAnnotations) ? std::move(parseResult.annotation) : QString {};
 
 		std::unique_lock lock(m_dataGuard);
-		const auto      index = AddBook(buf);
+		const auto       index = AddBook(buf);
 
 		if (index != INVALID_INDEX && !annotation.isEmpty())
 			m_data.annotations.emplace_back(m_data.books[index].id, std::move(annotation));
