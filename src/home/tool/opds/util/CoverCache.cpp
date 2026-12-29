@@ -22,7 +22,7 @@ struct CoverCache::Impl
 		coversTimer.setInterval(std::chrono::minutes(1));
 		coversTimer.setSingleShot(true);
 		QObject::connect(&coversTimer, &QTimer::timeout, [this] {
-			std::lock_guard lock(coversGuard);
+			std::unique_lock lock(coversGuard);
 			covers.clear();
 		});
 	}
@@ -38,7 +38,7 @@ CoverCache::~CoverCache() = default;
 void CoverCache::Set(QString id, QByteArray data) const
 {
 	auto&           impl = *m_impl;
-	std::lock_guard lock(impl.coversGuard);
+	std::unique_lock lock(impl.coversGuard);
 	impl.covers.try_emplace(std::move(id), std::move(data));
 	impl.forwarder.Forward([&] {
 		impl.coversTimer.start();
@@ -48,7 +48,7 @@ void CoverCache::Set(QString id, QByteArray data) const
 QByteArray CoverCache::Get(const QString& id) const
 {
 	auto&           impl = *m_impl;
-	std::lock_guard lock(impl.coversGuard);
+	std::unique_lock lock(impl.coversGuard);
 	auto            it = impl.covers.find(id);
 	if (it == impl.covers.end())
 		return {};

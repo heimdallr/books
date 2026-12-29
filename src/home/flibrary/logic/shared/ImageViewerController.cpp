@@ -119,7 +119,7 @@ public:
 					})
 		          | std::ranges::to<std::unordered_set>();
 		{
-			std::lock_guard lock(m_saveProgressItemsGuard);
+			std::unique_lock lock(m_saveProgressItemsGuard);
 			m_saveProgressItems.emplace_back(m_progressController->Add(indices.size()), QDir(folder), std::move(rows));
 		}
 
@@ -185,7 +185,7 @@ private:
 			const auto format = image.pixelFormat().channelCount() > 3 ? Util::PNG : Util::JPEG;
 
 			const auto fileNames = [&] {
-				std::lock_guard lock(m_saveProgressItemsGuard);
+				std::unique_lock lock(m_saveProgressItemsGuard);
 				return m_saveProgressItems | std::views::filter([row](const SaveProgressItem& item) {
 						   return item.rows.contains(row);
 					   })

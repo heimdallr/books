@@ -550,7 +550,7 @@ private:
 		auto uid = [&] {
 			QCryptographicHash hash(QCryptographicHash::Algorithm::Md5);
 			hash.addData(QDateTime::currentDateTime().toString(Qt::ISODateWithMs).toUtf8());
-			std::lock_guard lock(m_pathsGuard);
+			std::unique_lock lock(m_pathsGuard);
 			for (auto i = m_paths.size();; ++i)
 			{
 				hash.addData(QString::number(i).toUtf8());
@@ -584,7 +584,7 @@ private:
 												  return OnStopped();
 
 											  {
-												  std::lock_guard lock(m_pathsGuard);
+												  std::unique_lock lock(m_pathsGuard);
 												  m_paths[uid] = std::move(inpx);
 											  }
 

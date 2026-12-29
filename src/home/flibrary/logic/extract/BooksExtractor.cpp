@@ -386,7 +386,7 @@ public:
 private: // IExportHelper
 	void CheckPath(std::filesystem::path& path, const std::string& suffix) override
 	{
-		std::lock_guard lock(m_usedPathGuard);
+		std::unique_lock lock(m_usedPathGuard);
 
 		const auto addSuffix = [&](std::filesystem::path src) {
 			src.concat(suffix);

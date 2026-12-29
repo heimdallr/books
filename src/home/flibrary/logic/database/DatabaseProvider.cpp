@@ -184,7 +184,7 @@ public:
 				  if (threadId)
 				  {
 					  {
-						  std::lock_guard lock(m_dbListGuard);
+						  std::unique_lock lock(m_dbListGuard);
 						  m_dbList.try_emplace(threadId, db);
 					  }
 					  ctx.Add(std::make_unique<ThreadHandled>(std::move(db)));
@@ -239,7 +239,7 @@ private:
 	{
 		const auto threadId = GetThreadId();
 		{
-			std::lock_guard lock(m_dbListGuard);
+			std::unique_lock lock(m_dbListGuard);
 			if (const auto it = m_dbList.find(threadId); it != m_dbList.end())
 				return std::make_pair(0, it->second.lock());
 		}
