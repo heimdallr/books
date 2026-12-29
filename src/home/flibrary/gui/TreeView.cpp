@@ -675,18 +675,12 @@ private: // IFilterProvider::IObserver
 private: //	ModeComboBox::IValueApplier
 	void Find() override
 	{
-		if (!m_ui.value->text().isEmpty())
-			return Find(m_ui.value->text(), IsNavigation() ? Qt::DisplayRole : static_cast<int>(Role::Title));
-
-		if (!m_currentId.isEmpty())
-			return Find(m_currentId, Role::Id);
-
-		m_ui.treeView->setCurrentIndex(m_ui.treeView->model()->index(0, 0));
+		m_findTimer->start();
 	}
 
 	void Filter() override
 	{
-		m_filterTimer.start();
+		m_filterTimer->start();
 	}
 
 private: // HeaderView::IObserver
@@ -1118,9 +1112,6 @@ private:
 		m_ui.treeView->setItemDelegate(m_delegate->GetDelegate());
 		m_delegate->RegisterObserver(this);
 
-		m_filterTimer.setSingleShot(true);
-		m_filterTimer.setInterval(std::chrono::milliseconds(200));
-
 		m_valueApplier = m_ui.value->Setup(m_settings, GetValueModeKey(), IsNavigation());
 
 		CreateModeActions();
@@ -1203,15 +1194,6 @@ private:
 		connect(m_ui.value, &QLineEdit::textChanged, &m_self, [this] {
 			OnValueChanged();
 		});
-		connect(&m_filterTimer, &QTimer::timeout, &m_self, [this] {
-			auto& model = *m_ui.treeView->model();
-			model.setData({}, m_ui.value->text(), Role::TextFilter);
-			OnCountChanged();
-			if (!m_currentId.isEmpty())
-				return Find(m_currentId, Role::Id);
-			if (model.rowCount() != 0 && !m_ui.treeView->currentIndex().isValid())
-				m_ui.treeView->setCurrentIndex(model.index(0, 0));
-		});
 		connect(m_ui.treeView, &QWidget::customContextMenuRequested, &m_self, [this] {
 			m_controller->RequestContextMenu(m_ui.treeView->currentIndex(), GetContextMenuOptions(), [&](const QString& id, const IDataItem::Ptr& item, const std::set<QString>& /*ids*/) {
 				OnContextMenuReady(id, item);
@@ -1220,6 +1202,28 @@ private:
 		connect(m_ui.treeView, &QTreeView::doubleClicked, &m_self, [this] {
 			m_controller->OnDoubleClicked(m_ui.treeView->currentIndex());
 		});
+	}
+
+	void OnFilterTimerTimeout() const
+	{
+		auto& model = *m_ui.treeView->model();
+		model.setData({}, m_ui.value->text(), Role::TextFilter);
+		OnCountChanged();
+		if (!m_currentId.isEmpty())
+			return Find(m_currentId, Role::Id);
+		if (model.rowCount() != 0 && !m_ui.treeView->currentIndex().isValid())
+			m_ui.treeView->setCurrentIndex(model.index(0, 0));
+	}
+
+	void OnFindTimerTimeout() const
+	{
+		if (!m_ui.value->text().isEmpty())
+			return Find(m_ui.value->text(), IsNavigation() ? Qt::DisplayRole : static_cast<int>(Role::Title));
+
+		if (!m_currentId.isEmpty())
+			return Find(m_currentId, Role::Id);
+
+		m_ui.treeView->setCurrentIndex(m_ui.treeView->model()->index(0, 0));
 	}
 
 	void SaveHeaderLayout()
@@ -1620,7 +1624,6 @@ private:
 	PropagateConstPtr<ITreeViewDelegate, std::shared_ptr>         m_delegate;
 	Ui::TreeView                                                  m_ui {};
 	ValueApplier                                                  m_valueApplier { nullptr };
-	QTimer                                                        m_filterTimer;
 	QString                                                       m_navigationModeName;
 	QString                                                       m_recentMode;
 	QString                                                       m_currentId;
@@ -1634,7 +1637,14 @@ private:
 	IDataItem::Flags                                              m_navigationItemFlags { IDataItem::Flags::None };
 	const ArchiveSorter                                           m_archiveSorter;
 	const QStringList                                             m_hiddenColumns;
-	std::unique_ptr<QTimer>                                       m_countChangedTimer { Util::CreateUiTimer([this] {
+
+	std::unique_ptr<QTimer> m_filterTimer { Util::CreateUiTimer([this] {
+		OnFilterTimerTimeout();
+	}) };
+	std::unique_ptr<QTimer> m_findTimer { Util::CreateUiTimer([this] {
+		OnFindTimerTimeout();
+	}) };
+	std::unique_ptr<QTimer> m_countChangedTimer { Util::CreateUiTimer([this] {
 		if (!m_self.isVisible())
 			return emit m_self.CounterChanged(-1);
 
