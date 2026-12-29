@@ -130,9 +130,11 @@ TEST_F(ImageModelTest, BadImageArchives)
 	QEventLoop eventLoop;
 	model = modelProvider->CreateImageModel();
 	ASSERT_TRUE(!!model);
+	int counter = 0;
 	EXPECT_CALL(*m_ZipFactory, ReadFile).WillRepeatedly([&](const QString&, auto) {
-		eventLoop.exit();
-		return nullptr;
+		if (++counter == 2)
+			eventLoop.exit();
+		return std::unique_ptr<IZip> {};
 	});
 	EXPECT_CALL(*m_FileSystemController, Exists).WillRepeatedly(testing::Return(true));
 	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::move(root)), ImageModelRole::BooksRoot));
@@ -146,7 +148,7 @@ TEST_F(ImageModelTest, CreateModelEmpty)
 
 	auto zipCovers = std::make_unique<testing::StrictMock<MockZip>>();
 	EXPECT_CALL(*zipCovers, GetFileNameList).WillOnce(testing::Return(QStringList { "43" }));
-	EXPECT_CALL(*m_ZipFactory, ReadFile).WillOnce(testing::Return(std::move(zipCovers))).WillOnce(testing::Return(nullptr));
+	EXPECT_CALL(*m_ZipFactory, ReadFile).WillOnce(testing::Return(std::move(zipCovers))).WillOnce(testing::Return(std::unique_ptr<IZip> {}));
 
 	EXPECT_CALL(*m_FileSystemController, Exists).WillRepeatedly(testing::Return(true));
 	EXPECT_TRUE(model->setData({}, QVariant::fromValue(std::move(root)), ImageModelRole::BooksRoot));

@@ -48,6 +48,8 @@ using ExtractItems = std::vector<ExtractItem>;
 
 class Extractor
 {
+	NON_COPY_MOVABLE(Extractor)
+
 public:
 	class IObserver // NOLINT(cppcoreguidelines-special-member-functions)
 	{
@@ -113,6 +115,11 @@ public:
 		});
 	}
 
+	~Extractor()
+	{
+		m_threadPool.wait();
+	}
+
 	void ExtractImage(const int row, QString fileName)
 	{
 		Enqueue(row, std::move(fileName), &IObserver::OnExtractThumbnailFinished);
@@ -148,6 +155,8 @@ private:
 
 class Decoder
 {
+	NON_COPY_MOVABLE(Decoder)
+
 	static unsigned int GetThreadCount()
 	{
 		const auto threadCount = std::thread::hardware_concurrency();
@@ -165,10 +174,16 @@ public:
 		virtual void OnDecodeSaveFinished(int row, QImage image)      = 0;
 	};
 
+public:
 	Decoder(const int imageSize, IObserver& observer)
 		: m_imageSize { imageSize }
 		, m_observer { observer }
 	{
+	}
+
+	~Decoder()
+	{
+		m_threadPool.wait();
 	}
 
 	void DecodeThumbnail(const int row, QByteArray bytes)
