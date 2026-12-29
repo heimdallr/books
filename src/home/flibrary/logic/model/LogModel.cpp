@@ -25,7 +25,8 @@
 
 #include "QtTypes.h"
 
-namespace HomeCompa::Flibrary {
+using namespace HomeCompa::Flibrary;
+using namespace HomeCompa;
 
 namespace {
 
@@ -210,7 +211,7 @@ private: // ILogAppenderObserver
 class FilterProxyModel final : public QSortFilterProxyModel
 {
 public:
-	explicit FilterProxyModel(QObject* parent)
+	explicit FilterProxyModel(QObject* parent = nullptr)
 		: QSortFilterProxyModel(parent)
 	{
 		QSortFilterProxyModel::setSourceModel(&m_model);
@@ -264,11 +265,6 @@ private:
 
 } // namespace
 
-QAbstractItemModel* CreateLogModel(QObject* parent)
-{
-	return new FilterProxyModel(parent);
-}
-
 class LogModelAppender::Impl
 {
 	NON_COPY_MOVABLE(Impl)
@@ -295,4 +291,14 @@ private:
 LogModelAppender::LogModelAppender()  = default;
 LogModelAppender::~LogModelAppender() = default;
 
-} // namespace HomeCompa::Flibrary
+LogModel::LogModel()
+	: m_model { std::unique_ptr<QAbstractItemModel> { std::make_unique<FilterProxyModel>() } }
+{
+}
+
+LogModel::~LogModel() = default;
+
+QAbstractItemModel* LogModel::GetModel() noexcept
+{
+	return m_model.get();
+}

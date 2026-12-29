@@ -22,25 +22,27 @@ namespace {
 
 struct LogController::Impl
 {
-	std::unique_ptr<QAbstractItemModel>        model { CreateLogModel() };
-	std::shared_ptr<const IDatabaseProvider>   databaseProvider;
-	std::shared_ptr<const ICollectionProvider> collectionProvider;
+	std::shared_ptr<const IDatabaseProvider>      databaseProvider;
+	std::shared_ptr<const ICollectionProvider>    collectionProvider;
+	PropagateConstPtr<ILogModel, std::shared_ptr> modelWrapper;
+	propagate_const<QAbstractItemModel*>          model { modelWrapper->GetModel() };
 
-	Impl(std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const ICollectionProvider> collectionProvider)
+	Impl(std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<ILogModel> modelWrapper)
 		: databaseProvider { std::move(databaseProvider) }
 		, collectionProvider { std::move(collectionProvider) }
+		, modelWrapper { std::move(modelWrapper) }
 	{
 	}
 };
 
-LogController::LogController(std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const ICollectionProvider> collectionProvider)
-	: m_impl(std::move(databaseProvider), std::move(collectionProvider))
+LogController::LogController(std::shared_ptr<const IDatabaseProvider> databaseProvider, std::shared_ptr<const ICollectionProvider> collectionProvider, std::shared_ptr<ILogModel> model)
+	: m_impl(std::move(databaseProvider), std::move(collectionProvider), std::move(model))
 {
 }
 
 LogController::~LogController() = default;
 
-QAbstractItemModel* LogController::GetModel() const noexcept
+QAbstractItemModel* LogController::GetModel() noexcept
 {
 	return m_impl->model.get();
 }

@@ -20,7 +20,7 @@ class MigrateWindow final
 	NON_COPY_MOVABLE(MigrateWindow)
 
 public:
-	MigrateWindow(std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseMigrator> migrator, const std::shared_ptr<const ILogController>& logController, QWidget* parent = nullptr);
+	MigrateWindow(std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseMigrator> migrator, const std::shared_ptr<ILogController>& logController, QWidget* parent = nullptr);
 	~MigrateWindow() override;
 
 private: // IMigrateWindow

@@ -43,7 +43,7 @@ private: // IDatabaseMigrator::IObserver
 	NON_COPY_MOVABLE(Impl)
 };
 
-MigrateWindow::MigrateWindow(std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseMigrator> migrator, const std::shared_ptr<const ILogController>& logController, QWidget* parent)
+MigrateWindow::MigrateWindow(std::shared_ptr<ISettings> settings, std::shared_ptr<IDatabaseMigrator> migrator, const std::shared_ptr<ILogController>& logController, QWidget* parent)
 	: QListView(parent)
 	, m_impl(*this, std::move(settings), std::move(migrator))
 {

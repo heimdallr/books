@@ -1,7 +1,5 @@
 #pragma once
 
-#include <QString>
-
 class QAbstractItemModel;
 
 namespace HomeCompa::Flibrary {

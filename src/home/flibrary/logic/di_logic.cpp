@@ -31,6 +31,7 @@
 #include "model/GenreModel.h"
 #include "model/LanguageModel.h"
 #include "model/ListModel.h"
+#include "model/LogModel.h"
 #include "model/SortFilterProxyModel.h"
 #include "model/TreeModel.h"
 #include "network/network/downloader.h"
@@ -86,6 +87,7 @@ void DiLogic(Hypodermic::ContainerBuilder& builder, const std::shared_ptr<Hypode
 	builder.registerType<ImageViewerController>().as<IImageViewerController>();
 	builder.registerType<LanguageModel>().as<ILanguageModel>();
 	builder.registerType<ListModel>().as<AbstractListModel>();
+	builder.registerType<LogModel>().as<ILogModel>();
 	builder.registerType<OpdsController>().as<IOpdsController>();
 	builder.registerType<ProgressController>().as<IProgressController>();
 	builder.registerType<RecentOpenBookController>().as<IRecentOpenBookController>();
