@@ -53,7 +53,7 @@ class LogAppenderImpl final
 private: // plog::IAppender
 	void write(const plog::Record& record) override
 	{
-		std::lock_guard lock(m_itemsGuard);
+		std::unique_lock lock(m_itemsGuard);
 		if (!record.getMessage())
 			return;
 
@@ -87,7 +87,7 @@ private:
 	{
 		std::vector<Item> items;
 		{
-			std::lock_guard lock(m_itemsGuard);
+			std::unique_lock lock(m_itemsGuard);
 			items.swap(m_items);
 		}
 
