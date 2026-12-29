@@ -832,7 +832,6 @@ jobs:
       - name: Generate coverage report
         run: |
           gcovr --root . \
-                -j $(nproc) \
                 --gcov-executable gcov-14 \
                 --filter "src/home/" \
                 --filter "src/ext/foundation/" \
