@@ -38,7 +38,7 @@ struct AuthorsModelTest : testing::Test
 	} };
 
 	std::shared_ptr<const IDataItemFactory> factory;
-	std::shared_ptr<IModelProvider>         modelProvider;
+	std::shared_ptr<const IModelProvider>   modelProvider;
 
 	void SetUp() override
 	{

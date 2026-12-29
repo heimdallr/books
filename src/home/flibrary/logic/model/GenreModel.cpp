@@ -30,40 +30,25 @@ void Enumerate(T root, const auto& f)
 
 Qt::CheckState IsChecked(const QModelIndex& index)
 {
-	bool hasChecked = false, hasUnchecked = false;
-	for (int row = 0, rowCount = index.model()->rowCount(index); row < rowCount; ++row)
-	{
-		switch (index.model()->index(row, 0, index).data(Qt::CheckStateRole).value<Qt::CheckState>())
-		{
-			case Qt::CheckState::PartiallyChecked:
-				return Qt::CheckState::PartiallyChecked;
-			case Qt::CheckState::Checked:
-				if (hasUnchecked)
-					return Qt::CheckState::PartiallyChecked;
-				hasChecked = true;
-				break;
-			case Qt::CheckState::Unchecked:
-				if (hasChecked)
-					return Qt::CheckState::PartiallyChecked;
-				hasUnchecked = true;
-				break;
-		}
-	}
+	assert(index.model()->rowCount(index) > 0);
+	const auto firstState = index.model()->index(0, 0, index).data(Qt::CheckStateRole).value<Qt::CheckState>();
+	for (int row = 1, rowCount = index.model()->rowCount(index); row < rowCount; ++row)
+		if (index.model()->index(row, 0, index).data(Qt::CheckStateRole).value<Qt::CheckState>() != firstState)
+			return Qt::CheckState::PartiallyChecked;
 
-	assert(!hasChecked || !hasUnchecked);
-	return hasChecked ? Qt::CheckState::Checked : Qt::CheckState::Unchecked;
+	return firstState;
 }
 
-class Model final : public QAbstractItemModel
+class GenreModelImpl final : public QAbstractItemModel
 {
 public:
 	static std::unique_ptr<QAbstractItemModel> Create(std::shared_ptr<const IDatabaseProvider> databaseProvider)
 	{
-		return std::make_unique<Model>(std::move(databaseProvider));
+		return std::make_unique<GenreModelImpl>(std::move(databaseProvider));
 	}
 
 public:
-	explicit Model(std::shared_ptr<const IDatabaseProvider> databaseProvider)
+	explicit GenreModelImpl(std::shared_ptr<const IDatabaseProvider> databaseProvider)
 	{
 		CreateGenreTree(std::move(databaseProvider));
 	}
@@ -93,8 +78,7 @@ private: // QAbstractItemModel
 
 	int rowCount(const QModelIndex& parent) const override
 	{
-		if (parent.column() > 0)
-			return 0;
+		assert(!parent.isValid() || parent.column() == 0);
 
 		const auto* parentItem = parent.isValid() ? static_cast<Genre*>(parent.internalPointer()) : &m_root;
 		return static_cast<int>(parentItem->children.size());
@@ -252,7 +236,7 @@ public:
 public:
 	ModelFiltered(std::shared_ptr<const IDatabaseProvider> databaseProvider, QObject* parent)
 		: QSortFilterProxyModel(parent)
-		, m_sourceModel { Model::Create(std::move(databaseProvider)) }
+		, m_sourceModel { GenreModelImpl::Create(std::move(databaseProvider)) }
 	{
 		QSortFilterProxyModel::setSourceModel(m_sourceModel.get());
 	}
