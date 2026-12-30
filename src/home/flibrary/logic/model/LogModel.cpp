@@ -173,17 +173,16 @@ private: // QAbstractListModel
 		switch (role)
 		{
 			case Role::Clear:
-				emit beginRemoveRows({}, 0, rowCount() - 1);
+				emit beginResetModel();
 				s_items->clear();
-				emit endRemoveRows();
+				emit endResetModel();
 				return true;
 
 			default:
 				break;
 		}
 
-		assert(false && "unexpected role");
-		return false;
+		return assert(false && "unexpected role"), false;
 	}
 
 private: // ILogAppenderObserver
