@@ -64,7 +64,7 @@ TEST_F(LogModelTest, AsyncAppend)
 
 TEST_F(LogModelTest, SyncAppend)
 {
-	bool called = false;
+	volatile bool called = false;
 	QObject::connect(model, &QAbstractItemModel::rowsInserted, model, [&] {
 		called = true;
 	});
@@ -78,7 +78,7 @@ TEST_F(LogModelTest, SyncAppend)
 
 TEST_F(LogModelTest, Overflow)
 {
-	bool called = false;
+	volatile bool called = false;
 	QObject::connect(model, &QAbstractItemModel::rowsRemoved, model, [&] {
 		called = true;
 	});
@@ -93,14 +93,14 @@ TEST_F(LogModelTest, Overflow)
 
 TEST_F(LogModelTest, Data)
 {
-	EXPECT_EQ(model->data({}, Role::Severity).value<plog::Severity>(), plog::Severity::info);
+	EXPECT_EQ(model->data({}, Role::Severity).toInt(), plog::Severity::info);
 
 	AddItem();
 
 	const auto index = model->index(0, 0);
 	ASSERT_TRUE(index.isValid());
 	EXPECT_FALSE(index.data().toString().isEmpty());
-	EXPECT_EQ(index.data(Role::Severity).value<plog::Severity>(), plog::Severity::info);
+	EXPECT_EQ(index.data(Role::Severity).toInt(), plog::Severity::info);
 	EXPECT_FALSE(index.data(Qt::AccessibleDescriptionRole).isValid());
 }
 
