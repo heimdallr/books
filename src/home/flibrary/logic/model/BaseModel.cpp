@@ -218,7 +218,10 @@ bool BaseModel::SetData(const QModelIndex& index, const QVariant& value, const i
 			return true;
 
 		case Role::Flags:
-			return item->SetFlags(value.value<IDataItem::Flags>()), true;
+		{
+			const auto flags = value.value<IDataItem::Flags>();
+			return item->GetFlags() == flags ? false : (item->SetFlags(flags), true);
+		}
 
 #define BOOKS_COLUMN_ITEM(NAME) case Role::NAME: item->SetData(value.toString(), role - Role::FirstItemColumn); return true;
 			BOOKS_COLUMN_ITEMS_X_MACRO
