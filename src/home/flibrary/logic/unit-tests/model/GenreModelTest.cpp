@@ -66,6 +66,7 @@ struct GenreModelTest : testing::Test
 		ASSERT_TRUE(proxyModel);
 
 		model = proxyModel->sourceModel();
+		ASSERT_TRUE(!!model);
 	}
 };
 

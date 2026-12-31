@@ -61,7 +61,7 @@ private: // QAbstractItemModel
 			QT_TRANSLATE_NOOP("LanguageModel", "Language"),
 		};
 
-		return orientation == Qt::Orientation::Horizontal && role == Qt::DisplayRole ? Tr(headers[section]) : QVariant {};
+		return Util::InBounds(section, 0, std::size(headers)) && orientation == Qt::Orientation::Horizontal && role == Qt::DisplayRole ? Tr(headers[section]) : QVariant {};
 	}
 
 	int rowCount(const QModelIndex& parent) const override
@@ -108,8 +108,7 @@ private: // QAbstractItemModel
 							return Loc::Tr(LANGUAGES_CONTEXT, it->second);
 						return {};
 					default:
-						assert(false && "unexpected column");
-						return {};
+						return assert(false && "unexpected column"), QVariant {};
 				}
 
 			case Qt::CheckStateRole:
@@ -127,9 +126,8 @@ private: // QAbstractItemModel
 		if (index.isValid())
 		{
 			assert(role == Qt::CheckStateRole);
-			auto& item   = m_items[static_cast<size_t>(index.row())];
-			item.checked = value.value<Qt::CheckState>() == Qt::CheckState::Checked;
-			return true;
+			auto& item = m_items[static_cast<size_t>(index.row())];
+			return Util::Set(item.checked, value.value<Qt::CheckState>() == Qt::CheckState::Checked);
 		}
 
 		switch (role)
@@ -147,9 +145,7 @@ private: // QAbstractItemModel
 					return !item.checked;
 				});
 			case Role::SelectedList:
-				if (!Util::Set(m_checked, value.toStringList()))
-					return false;
-				return Reset(), true;
+				return Reset({}, value.toStringList()), true;
 
 			default:
 				break;
@@ -180,7 +176,7 @@ private:
 		return !indices.empty();
 	}
 
-	void Reset(Items items = {})
+	void Reset(Items items = {}, const QStringList& checked = {})
 	{
 		const ScopedCall resetGuard(
 			[this] {
@@ -193,7 +189,7 @@ private:
 		if (!items.empty())
 			m_items = std::move(items);
 
-		std::unordered_set languagesIndexed(std::make_move_iterator(m_checked.begin()), std::make_move_iterator(m_checked.end()));
+		const auto languagesIndexed = checked | std::views::common | std::ranges::to<std::unordered_set>();
 		for (auto& item : m_items)
 			item.checked = languagesIndexed.contains(item.language);
 	}
@@ -201,7 +197,6 @@ private:
 private:
 	Items                                          m_items;
 	const std::unordered_map<QString, const char*> m_translations { GetLanguagesMap() };
-	QStringList                                    m_checked;
 };
 
 } // namespace
