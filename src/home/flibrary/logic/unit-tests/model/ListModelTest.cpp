@@ -84,6 +84,8 @@ TEST_F(ListModelTest, CreateEmpty)
 	EXPECT_EQ(model->columnCount(), 0);
 	EXPECT_TRUE(model->setData({}, 42, Role::ColumnCount));
 	EXPECT_EQ(model->columnCount(), 42);
+	EXPECT_TRUE(model->setData({}, 43, Role::ColumnCount));
+	EXPECT_EQ(model->columnCount(), 43);
 	EXPECT_TRUE(model->setData({}, 4, Role::ColumnCount));
 	EXPECT_EQ(model->columnCount(), 4);
 	EXPECT_FALSE(model->setData({}, 4, Role::ColumnCount));

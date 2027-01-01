@@ -256,7 +256,7 @@ bool BaseModel::SetData(const QVariant& value, const int role)
 			const auto nextColumnCount    = value.toInt();
 			if (nextColumnCount > currentColumnCount)
 			{
-				beginInsertColumns({}, currentColumnCount, nextColumnCount - currentColumnCount - 1);
+				beginInsertColumns({}, currentColumnCount, nextColumnCount - 1);
 				m_columnCount = nextColumnCount;
 				endInsertColumns();
 				return true;
